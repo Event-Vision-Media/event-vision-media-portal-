@@ -127,6 +127,7 @@ export default async function ContractPage() {
             shippedOnly={doc.shippedOnly}
             afterEventDays={doc.afterEventDays ?? null}
             agreedDueDays={doc.agreedDueDays ?? null}
+            cashAgreed={booking.rest_payment_method === "bar"}
             devices={doc.devices}
             carryHelper={hasDelivery && booking.inquiry_items?.access?.help === "helfer"}
             slots={slots}

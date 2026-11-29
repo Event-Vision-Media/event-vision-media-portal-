@@ -33,6 +33,7 @@ export function ContractSignForm({
   devices = [],
   afterEventDays = null,
   agreedDueDays = null,
+  cashAgreed = false,
   busy = [],
 }: {
   prefill: ContractPrefill;
@@ -54,6 +55,8 @@ export function ContractSignForm({
   afterEventDays?: number | null;
   /** So vereinbart: Gesamtbetrag so viele Tage vor der Veranstaltung. */
   agreedDueDays?: number | null;
+  /** Barzahlung vor Ort mit uns abgesprochen (Admin): „Bar“ vorausgewählt. */
+  cashAgreed?: boolean;
   /** Selbstabholung: schon vergebene Termine anderer Kunden */
   busy?: Slot[];
 }) {
@@ -165,7 +168,11 @@ export function ContractSignForm({
               {noDeposit ? "Wie möchtet ihr bezahlen?" : "Wie möchtet ihr den Restbetrag zahlen?"} <span className="text-gold-600">*</span>
             </p>
             <p className="mt-0.5 text-xs text-anthracite-500">
-              {cashFirst
+              {cashAgreed
+                ? shortNotice || noDeposit
+                  ? t("Wie besprochen: keine Anzahlung – ihr zahlt den Gesamtbetrag bar vor Ort bei der Übergabe.", "Wie besprochen: keine Anzahlung – Sie zahlen den Gesamtbetrag bar vor Ort bei der Übergabe.")
+                  : t("Wie besprochen zahlt ihr den Restbetrag bar vor Ort bei der Übergabe. Die Anzahlung überweist ihr nach der Unterschrift – die Rechnung kommt per E-Mail.", "Wie besprochen zahlen Sie den Restbetrag bar vor Ort bei der Übergabe. Die Anzahlung überweisen Sie nach der Unterschrift – die Rechnung kommt per E-Mail.")
+                : cashFirst
                 ? "Keine Anzahlung nötig – am einfachsten zahlt ihr alles bar, wenn ihr abholt."
                 : shortNotice
                 ? t("Euer Event ist schon bald – deshalb keine Anzahlung: ihr zahlt den Gesamtbetrag auf einmal, per Überweisung spätestens 2 Tage vor dem Event oder bar.", "Ihr Event ist schon bald – deshalb keine Anzahlung: Sie zahlen den Gesamtbetrag auf einmal, per Überweisung spätestens 2 Tage vor dem Event oder bar.")
@@ -174,9 +181,15 @@ export function ContractSignForm({
                 : "Die Anzahlung überweist ihr nach der Unterschrift – die Rechnung kommt per E-Mail."}
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {cashFirst ? (
+              {cashFirst || cashAgreed ? (
                 <>
-                  <Radio name="rest_payment_method" value="bar" title="Bar bei Abholung" text="einfach bei der Abholung bei uns" defaultChecked />
+                  <Radio
+                    name="rest_payment_method"
+                    value="bar"
+                    title={hasDelivery ? "Bar bei Lieferung" : "Bar bei Abholung"}
+                    text={hasDelivery ? "bequem vor Ort bei der Übergabe" : "einfach bei der Abholung bei uns"}
+                    defaultChecked
+                  />
                   <Radio name="rest_payment_method" value="ueberweisung" title="Per Überweisung" text={transferText} />
                 </>
               ) : (

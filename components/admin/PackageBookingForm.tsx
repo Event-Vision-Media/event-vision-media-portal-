@@ -49,6 +49,8 @@ export function PackageBookingForm() {
   // Bestandsbuchung (Termin stand schon vorher fest)
   const [contractOnFile, setContractOnFile] = useState(false);
   const [confirmSilently, setConfirmSilently] = useState(false);
+  // Barzahlung vor Ort abgesprochen (nur Privatkunden – Firmen zahlen per Überweisung)
+  const [cashAgreed, setCashAgreed] = useState(false);
   const biz = typ === "business";
 
   const packagesFor = (d: DeviceKey) => catalogData.packages.filter((p) => p.product === d && (biz || !("businessOnly" in p && p.businessOnly)));
@@ -132,6 +134,7 @@ export function PackageBookingForm() {
         offer,
         contractOnFile,
         confirmSilently,
+        cashAgreed: !biz && cashAgreed,
       });
       if (r.error || !r.bookingId) return setError(r.error ?? "Unbekannter Fehler.");
       router.push(`/admin/bookings/${r.bookingId}`);
@@ -265,6 +268,20 @@ export function PackageBookingForm() {
               )}
             </label>
           )}
+        </section>
+      )}
+
+      {!biz && (
+        <section className="rounded-xl border border-anthracite-100 p-3">
+          <label className="flex items-start gap-2 text-anthracite-700">
+            <input type="checkbox" className="mt-1" checked={cashAgreed} onChange={(e) => setCashAgreed(e.target.checked)} />
+            <span>
+              <span className="font-semibold text-anthracite-800">Barzahlung vereinbart</span>
+              <span className="block text-xs text-anthracite-500">
+                Im Mietvertrag ist „Bar bei {delivered ? "Lieferung" : "Abholung"}“ schon vorausgewählt, Bestätigungs-Mail und Zahlungserinnerung sprechen von Barzahlung. Kurzfristig (unter 14 Tagen): Gesamtbetrag bar, sonst Anzahlung per Rechnung und Rest bar.
+              </span>
+            </span>
+          </label>
         </section>
       )}
 

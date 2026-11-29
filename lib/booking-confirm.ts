@@ -28,6 +28,7 @@ export function toMailBooking(b: any): MailBooking {
     total_price: b.total_price,
     inquiry_items: b.inquiry_items,
     deposit_paid_at: b.deposit_paid_at ?? null,
+    rest_payment_method: b.rest_payment_method ?? null,
   };
 }
 

@@ -103,6 +103,8 @@ export interface AdminPackageBookingInput {
   contractOnFile?: boolean;
   /** Sofort bestätigen, aber noch keine Mail – Portal-Zugang später per Knopf senden. */
   confirmSilently?: boolean;
+  /** Barzahlung vor Ort abgesprochen (nur Privat): „Bar“ ist im Mietvertrag vorausgewählt. */
+  cashAgreed?: boolean;
   /** Abweichungen laut schriftlichem Angebot (optional). */
   offer?: { number: string; freeExtraIds: string[]; travelIncluded: boolean; adjustmentLabel: string; adjustmentAmount: string } | null;
 }
@@ -164,9 +166,11 @@ export async function createAdminPackageBooking(raw: AdminPackageBookingInput): 
   try {
     const r = await createBookingFromInquiry(input, { viaAdmin: true });
     let lifecycle: string = r.lifecycle;
-    if (raw.contractOnFile || raw.confirmSilently) {
+    const cashAgreed = Boolean(raw.cashAgreed) && customerType === "privat";
+    if (raw.contractOnFile || raw.confirmSilently || cashAgreed) {
       const patch: Record<string, unknown> = {};
       if (raw.contractOnFile) patch.contract_on_file = true;
+      if (cashAgreed) patch.rest_payment_method = "bar";
       if (raw.confirmSilently) {
         patch.lifecycle = "bestaetigt";
         patch.confirmed_at = new Date().toISOString();
@@ -176,8 +180,12 @@ export async function createAdminPackageBooking(raw: AdminPackageBookingInput): 
       await createAdminClient().from("bookings").update(patch).eq("id", r.bookingId);
       await logActivity(
         r.bookingId,
-        "bestandsbuchung",
-        [raw.confirmSilently && "Ohne Mail bestätigt – Portal-Zugang noch nicht verschickt", raw.contractOnFile && "Mietvertrag liegt bereits vor"].filter(Boolean).join(" · ")
+        raw.contractOnFile || raw.confirmSilently ? "bestandsbuchung" : "zahlart_vereinbart",
+        [
+          raw.confirmSilently && "Ohne Mail bestätigt – Portal-Zugang noch nicht verschickt",
+          raw.contractOnFile && "Mietvertrag liegt bereits vor",
+          cashAgreed && "Barzahlung vor Ort vereinbart",
+        ].filter(Boolean).join(" · ")
       );
     }
     revalidatePath("/admin/anfragen");
