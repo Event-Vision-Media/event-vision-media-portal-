@@ -70,6 +70,8 @@ export async function personalMailFacts(b: Booking): Promise<PersonalMailFacts> 
     openItems: items,
     deadlineLabel: deadlineFor(b.event_date),
     signer: "Dustin",
+    layoutMissing: { layout: steps.some((s) => /Foto-Layout/.test(s)), screen: steps.some((s) => /Startbildschirm/.test(s)) },
+    business: b.customer_type === "business",
   };
 }
 

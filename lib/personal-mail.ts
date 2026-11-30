@@ -21,13 +21,18 @@ export interface PersonalMailFacts {
   deadlineLabel: string;
   /** Unterschrift (Name). */
   signer: string;
+  /** Was bei der Gestaltung noch fehlt (Fotobox/Fotospiegel). */
+  layoutMissing?: { layout: boolean; screen: boolean };
+  /** Firmenkunde – Logo als Gestaltungsidee erwähnen. */
+  business?: boolean;
 }
 
-export type PersonalTemplateId = "rueckmeldung" | "vertrag" | "uebergabe" | "freigeben" | "frei";
+export type PersonalTemplateId = "rueckmeldung" | "vertrag" | "layout" | "uebergabe" | "freigeben" | "frei";
 
 export const PERSONAL_TEMPLATES: { id: PersonalTemplateId; label: string; hint: string }[] = [
   { id: "rueckmeldung", label: "Keine Rückmeldung", hint: "Freundlich nachhaken – mit allem, was fehlt, und einer Frist" },
   { id: "vertrag", label: "Vertrag fehlt", hint: "Kurze Bitte, den Mietvertrag im Portal zu unterschreiben" },
+  { id: "layout", label: "Layout fehlt", hint: "Erinnerung, Foto-Layout bzw. Startbildschirm im Portal auszuwählen – damit wir gestalten und abstimmen können" },
   { id: "uebergabe", label: "Übergabe klären", hint: "Lieferzeit bzw. Abholung und Handynummer erfragen" },
   { id: "freigeben", label: "Termin freigeben", hint: "Wenn bis zur Frist nichts kam – freundlich und ohne Vorwurf" },
   { id: "frei", label: "Freie Nachricht", hint: "Nur Anrede und Gruß – den Rest schreibst du" },
@@ -73,6 +78,29 @@ export function buildPersonalMail(id: PersonalTemplateId, f: PersonalMailFacts):
           bye,
         ].join("\n\n"),
       };
+    case "layout": {
+      const m = f.layoutMissing ?? { layout: true, screen: false };
+      const items = [
+        (m.layout || !m.screen) && (du ? "Dein Foto-Layout auswählen" : "Foto-Layout auswählen"),
+        m.screen && (du ? "Deinen Startbildschirm auswählen" : "Startbildschirm auswählen"),
+      ].filter(Boolean) as string[];
+      const what = m.screen && m.layout ? "Foto-Layout & Startbildschirm" : m.screen ? "Startbildschirm" : "Foto-Layout";
+      const ideas = f.business ? "z. B. mit Datum, Anlass oder Ihrem Firmenlogo" : du ? "z. B. mit euren Namen und dem Datum" : "z. B. mit Namen und Datum";
+      return {
+        subject: `${du ? "Dein" : "Ihr"} ${what} für ${f.eventDateLabel} – kurz auswählen?`,
+        body: [
+          hello,
+          `für ${f.eventDateLabel}, ist alles für ${du ? "euch" : "Sie"} reserviert – jetzt geht es an die Gestaltung! Dafür fehlt mir nur noch:\n${list(items)}`,
+          du
+            ? `Das geht ganz einfach im Kundenportal: unten auf den Knopf tippen, mit deinem Zugangscode anmelden und eine Vorlage aussuchen. Wir passen sie dann für euer Event an (${ideas}) und schicken dir einen Entwurf zur Freigabe.`
+            : `Das geht ganz einfach im Kundenportal: unten auf den Knopf klicken, mit dem Zugangscode anmelden und eine Vorlage aussuchen. Wir passen sie dann für Ihre Veranstaltung an (${ideas}) und schicken Ihnen einen Entwurf zur Freigabe.`,
+          du
+            ? `Damit genug Zeit für die Abstimmung bleibt, such dir bitte bis ${f.deadlineLabel}, etwas aus. Hast du besondere Wünsche, antworte einfach auf diese Mail.`
+            : `Damit genug Zeit für die Abstimmung bleibt, wählen Sie bitte bis ${f.deadlineLabel}, aus. Haben Sie besondere Wünsche oder ein Logo, antworten Sie einfach auf diese Mail.`,
+          bye,
+        ].join("\n\n"),
+      };
+    }
     case "uebergabe": {
       const items = f.openItems.length ? f.openItems : [du ? "Wann dürfen wir liefern – oder holst du selbst ab?" : "Wann dürfen wir liefern – oder holen Sie selbst ab?"];
       return {
