@@ -6,10 +6,22 @@ import { confirmInquiry, declineInquiry } from "@/app/actions/admin-inquiries";
 import { Button } from "@/components/ui/Button";
 import { OfferForm } from "@/components/admin/OfferForm";
 import { resendOfferAction } from "@/app/actions/admin-offers";
+import { OfferWhatsAppButton } from "@/components/admin/OfferWhatsAppButton";
 
 type OfferProps = { baseTotal: number; isFromPrice: boolean; lines: { label: string; amount: number }[]; question: string | null; sent: boolean; eventDate?: string | null };
 
-export function InquiryActions({ bookingId, hasEmail, offer }: { bookingId: string; hasEmail: boolean; offer?: OfferProps | null }) {
+export function InquiryActions({
+  bookingId,
+  hasEmail,
+  offer,
+  whatsapp,
+}: {
+  bookingId: string;
+  hasEmail: boolean;
+  offer?: OfferProps | null;
+  /** Offenes Angebot + Handynummer: fertige WhatsApp „Angebot ist unterwegs“ */
+  whatsapp?: { number: string; text: string } | null;
+}) {
   const [offerOpen, setOfferOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -76,6 +88,7 @@ export function InquiryActions({ bookingId, hasEmail, offer }: { bookingId: stri
           Ablehnen
         </Button>
       </div>
+      {whatsapp && offer?.sent && !offerOpen && <OfferWhatsAppButton number={whatsapp.number} text={whatsapp.text} />}
       {offer && hasEmail && !offer.sent && !offerOpen && (
         <p className="text-xs text-anthracite-500">Standard: Angebot senden – nimmt der Kunde an, geht die Auftragsbestätigung automatisch raus. „Direkt bestätigen“ z. B. für Stammkunden.</p>
       )}

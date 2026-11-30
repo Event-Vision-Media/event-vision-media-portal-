@@ -12,6 +12,7 @@ import { daysUntil, followupLine, formatEuro, MIN_LEAD_DAYS } from "@/lib/catalo
 import { contractStatusByBooking } from "@/lib/contract-server";
 import { LayoutDraftCard } from "@/components/admin/LayoutDraftCard";
 import { latestOffers, type Offer } from "@/lib/offers";
+import { offerWhatsAppText, waNumber } from "@/lib/offer-whatsapp";
 
 function OfferBadge({ o }: { o: Offer }) {
   if (o.status === "offen")
@@ -183,6 +184,7 @@ export default async function AdminInquiriesPage(props: { searchParams: Promise<
                     <InquiryActions
                       bookingId={b.id}
                       hasEmail={Boolean(b.email)}
+                      whatsapp={offer && offer.status === "offen" && waNumber(b.phone) ? { number: waNumber(b.phone), text: offerWhatsAppText(b, offer, { changed: offer.version > 1 }) } : null}
                       offer={items.packages?.length ? { baseTotal, isFromPrice: Boolean(items.isFromPrice), lines, question: offer?.status === "aenderung" && offer.customer_note ? `Änderungswunsch: ${offer.customer_note}` : b.inquiry_message ?? null, sent: Boolean(offer), eventDate: b.event_date } : null}
                     />
                   ) : b.lifecycle === "abgelehnt" || b.lifecycle === "storniert" ? (
