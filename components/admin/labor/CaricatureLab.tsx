@@ -344,36 +344,77 @@ function findRegions(ink: Uint8Array, px: Uint8ClampedArray): Region[] {
   return out;
 }
 
-/** Freiesten Platz für die Sprechblase suchen (oben rechts, oben links, Mitte rechts, Mitte links) */
-function bubbleSpot(px: Uint8ClampedArray) {
-  const cands: [number, number][] = [[0.79, 0.2], [0.21, 0.2], [0.8, 0.44], [0.2, 0.44]];
-  let best = cands[0], bestD = Infinity;
-  for (const [cx, cy] of cands) {
-    let n = 0, busy = 0;
-    for (let y = Math.round((cy - 0.11) * TH); y < (cy + 0.11) * TH; y += 2) for (let x = Math.round((cx - 0.18) * TW); x < (cx + 0.18) * TW; x += 2) {
-      const i = (y * TW + x) * 4;
-      n++;
-      if (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] < 228) busy++;
-    }
-    const d = busy / (n || 1);
-    if (d < bestD) { bestD = d; best = [cx, cy]; }
+interface Bubble { cx: number; cy: number; rw: number; rh: number; tip: Pt; dir: number; lines: string[]; size: number; lh: number }
+
+/**
+ * Sprechblase planen: Größe passend zum Text, Platz neben dem Kopf (dort, wo am wenigsten gezeichnet ist),
+ * Zipfel zeigt zum Mund. head = Kopf-Rechteck in Ausgabe-Koordinaten.
+ */
+function planBubble(ctx: CanvasRenderingContext2D, text: string, font: (px: number) => string, px: Uint8ClampedArray, head: { x0: number; y0: number; x1: number; y1: number }): Bubble {
+  let size = 56, lines: string[] = [], tw = 0, th = 0, rw = 0, rh = 0;
+  for (; size >= 28; size -= 2) {
+    ctx.font = font(size);
+    lines = wrapLines(ctx, text, 300, 3);
+    tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    th = lines.length * size * 0.98;
+    rw = (tw / 2) * 1.22 + 26;
+    rh = (th / 2) * 1.32 + 22;
+    if (rw <= 215 && rh <= 140) break;
   }
-  const [cx, cy] = toOut([best[0] * TW, best[1] * TH]);
-  return { cx, cy, rw: IW * 0.19, rh: IH * 0.105, left: best[0] < 0.5 };
+  const lh = size * 0.98;
+  const busyAt = (x: number, y: number) => {
+    const lx = Math.round(((x - IX) / IW) * TW), ly = Math.round(((y - IY) / IH) * TH);
+    if (lx < 0 || ly < 0 || lx >= TW || ly >= TH) return 0;
+    const i = (ly * TW + lx) * 4;
+    return 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] < 228 ? 1 : 0;
+  };
+  const clampX = (x: number) => Math.max(rw + 16, Math.min(OW - rw - 16, x));
+  const clampY = (y: number) => Math.max(rh + 14, Math.min(IY + IH * 0.62, y));
+  const headH = head.y1 - head.y0;
+  const cands = [
+    { cx: head.x1 + rw * 0.9, cy: head.y0 + headH * 0.12 },
+    { cx: head.x0 - rw * 0.9, cy: head.y0 + headH * 0.12 },
+    { cx: head.x1 + rw * 0.8, cy: head.y0 - rh * 0.3 },
+    { cx: head.x0 - rw * 0.8, cy: head.y0 - rh * 0.3 },
+  ].map((c) => ({ cx: clampX(c.cx), cy: clampY(c.cy) }));
+  let best = cands[0], bestScore = Infinity;
+  for (const c of cands) {
+    let busy = 0, n = 0;
+    for (let y = c.cy - rh; y <= c.cy + rh; y += 8) for (let x = c.cx - rw; x <= c.cx + rw; x += 8) {
+      if (((x - c.cx) / rw) ** 2 + ((y - c.cy) / rh) ** 2 > 1) continue;
+      n++; busy += busyAt(x, y);
+    }
+    const ox = Math.max(0, Math.min(c.cx + rw, head.x1) - Math.max(c.cx - rw, head.x0));
+    const oy = Math.max(0, Math.min(c.cy + rh, head.y1) - Math.max(c.cy - rh, head.y0));
+    const score = busy / (n || 1) + (ox * oy) / (rw * rh * 4) * 2.5;
+    if (score < bestScore) { bestScore = score; best = c; }
+  }
+  // Zipfel Richtung Mund (Kopfseite, etwa auf Mundhöhe)
+  const target: Pt = [best.cx > (head.x0 + head.x1) / 2 ? head.x1 - (head.x1 - head.x0) * 0.12 : head.x0 + (head.x1 - head.x0) * 0.12, head.y0 + headH * 0.62];
+  const dir = Math.atan2((target[1] - best.cy) / rh, (target[0] - best.cx) / rw);
+  const edge: Pt = [best.cx + Math.cos(dir) * rw, best.cy + Math.sin(dir) * rh];
+  const dx = target[0] - edge[0], dy = target[1] - edge[1], dl = Math.hypot(dx, dy) || 1;
+  const reach = Math.min(70, Math.max(34, dl * 0.45));
+  const tip: Pt = [edge[0] + (dx / dl) * reach, edge[1] + (dy / dl) * reach];
+  return { cx: best.cx, cy: best.cy, rw, rh, tip, dir, lines, size, lh };
 }
 
-/** Umriss der Sprechblase als Striche (leicht unregelmäßig wie von Hand) + Zipfel Richtung Gesicht */
-function bubbleStrokes(b: { cx: number; cy: number; rw: number; rh: number; left: boolean }): Pt[][] {
-  const ring: Pt[] = [];
-  const a0 = b.left ? -0.35 : Math.PI + 0.35; // Lücke für den Zipfel unten innen
-  for (let k = 0; k <= 70; k++) {
-    const a = a0 + 0.5 + (k / 70) * (Math.PI * 2 - 1.0);
-    const wob = 1 + Math.sin(a * 3 + 1) * 0.025;
-    ring.push([b.cx + Math.cos(a) * b.rw * wob, b.cy + Math.sin(a) * b.rh * wob]);
+/** Umriss als ein durchgehender Strich: Oval (leicht von Hand) → Zipfel → zurück */
+function bubbleOutline(b: Bubble): Pt[] {
+  const gap = 0.26, pts: Pt[] = [];
+  for (let k = 0; k <= 80; k++) {
+    const a = b.dir + gap + (k / 80) * (Math.PI * 2 - gap * 2);
+    const wob = 1 + Math.sin(a * 2 + 0.7) * 0.018;
+    pts.push([b.cx + Math.cos(a) * b.rw * wob, b.cy + Math.sin(a) * b.rh * wob]);
   }
-  const p1 = ring[0], p2 = ring[ring.length - 1];
-  const tip: Pt = [b.cx + (b.left ? 1 : -1) * b.rw * 1.15, b.cy + b.rh * 1.35];
-  return [ring, [p2, tip, p1]];
+  const ring = smooth(pts, 1);
+  return [...ring, b.tip, ring[0]];
+}
+
+function bubblePath(ctx: CanvasRenderingContext2D, outline: Pt[]) {
+  ctx.beginPath();
+  outline.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
 }
 
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number, maxLines: number): string[] {
@@ -398,7 +439,6 @@ export function CaricatureLab() {
   const [seconds, setSeconds] = useState(25);
   const [threshold, setThreshold] = useState(80);
   const [frame, setFrame] = useState(true);
-  const [sound, setSound] = useState(true);
   const [stats, setStats] = useState<string | null>(null);
   const [kiSec, setKiSec] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -420,7 +460,7 @@ export function CaricatureLab() {
     x.putImageData(d, 0, 0);
     paperRef.current = c;
     drawIdle();
-    return () => { cancelAnimationFrame(rafRef.current); stopScratch(); };
+    return () => cancelAnimationFrame(rafRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -503,7 +543,6 @@ export function CaricatureLab() {
   }
 
   async function playDemo() {
-    unlockAudio();
     setMsg(null);
     setStats("Beispielzeichnung (ohne KI)");
     const img = await new Promise<HTMLImageElement>((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = makeDemo(); });
@@ -511,48 +550,10 @@ export function CaricatureLab() {
     play();
   }
 
-  // ---- Zeichengeräusch (gefiltertes Rauschen, Lautstärke folgt der Stiftgeschwindigkeit) ----
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const scratchRef = useRef<{ src: AudioBufferSourceNode; gain: GainNode } | null>(null);
-  function unlockAudio() {
-    try {
-      const AC = window.AudioContext || (window as any).webkitAudioContext;
-      audioCtxRef.current = audioCtxRef.current || new AC();
-      if (audioCtxRef.current.state === "suspended") audioCtxRef.current.resume();
-    } catch {
-      audioCtxRef.current = null;
-    }
-  }
-  function startScratch() {
-    const a = audioCtxRef.current;
-    if (!a || !sound) return;
-    try {
-      const len = a.sampleRate * 2, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < len; i++) { last = 0.6 * last + 0.4 * (Math.random() * 2 - 1); d[i] = last * (0.7 + 0.3 * Math.random()); }
-      const src = a.createBufferSource(); src.buffer = buf; src.loop = true;
-      const bp = a.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 3200; bp.Q.value = 0.8;
-      const gain = a.createGain(); gain.gain.value = 0;
-      src.connect(bp).connect(gain).connect(a.destination); src.start();
-      scratchRef.current = { src, gain };
-    } catch {
-      scratchRef.current = null;
-    }
-  }
-  function setScratch(v: number) {
-    const s = scratchRef.current, a = audioCtxRef.current;
-    if (s && a) s.gain.gain.setTargetAtTime(v, a.currentTime, 0.04);
-  }
-  function stopScratch() {
-    try { scratchRef.current?.src.stop(); } catch {}
-    scratchRef.current = null;
-  }
-
   function play() {
     const img = imgRef.current, canvas = canvasRef.current, paper = paperRef.current;
     if (!img || !canvas || !paper) return;
     cancelAnimationFrame(rafRef.current);
-    stopScratch();
     setPhase("zerlegen");
     setTimeout(() => {
       const t0 = performance.now();
@@ -561,8 +562,16 @@ export function CaricatureLab() {
       const regions = findRegions(ink, px) as (Region & { mask: HTMLCanvasElement })[];
       const figure = order(trace(thin(new Uint8Array(ink)))).map((s) => smooth(s.map(toOut), 2));
       const text = message.trim();
-      const bub = text ? bubbleSpot(px) : null;
-      const bubbleLines = bub ? bubbleStrokes(bub).map((s) => smooth(s, 1)) : [];
+      // Kopf = größte Hautfläche (sonst oberes Bilddrittel)
+      const skin = regions.filter((r) => r.kind === "haut").sort((a, b) => b.area - a.area)[0];
+      const head = skin
+        ? { x0: toOut([skin.x0, skin.y0])[0], y0: toOut([skin.x0, skin.y0])[1], x1: toOut([skin.x1, skin.y1])[0], y1: toOut([skin.x1, skin.y1])[1] }
+        : { x0: IX + IW * 0.3, y0: IY + IH * 0.1, x1: IX + IW * 0.7, y1: IY + IH * 0.5 };
+      const bctx = canvas.getContext("2d")!;
+      const bubFont = (n: number) => `600 ${n}px ${handFont()}`;
+      const bub = text ? planBubble(bctx, text, bubFont, px, head) : null;
+      const outline = bub ? bubbleOutline(bub) : null;
+      const bubbleLines = outline ? [outline] : [];
       const tTrace = Math.round(performance.now() - t0);
       setStats((prev) => `${prev ? prev.split(" · ")[0] + " · " : ""}${figure.length} Striche · ${regions.length} Flächen · ${tTrace} ms`);
 
@@ -577,7 +586,7 @@ export function CaricatureLab() {
         const dist = Math.hypot(s[0][0] - cursor[0], s[0][1] - cursor[1]);
         const tMove = 70 + Math.min(380, dist * 0.7);
         const speed = 0.45 + 0.9 * Math.min(1, len / 600);
-        const seg: Seg = { s, cum, len, from: cursor, t0: acc, tMove, tDraw: 50 + len / speed, w: bubble ? 3.2 : 2.3 + Math.min(1.7, len / 380), k: 1, bubble };
+        const seg: Seg = { s, cum, len, from: cursor, t0: acc, tMove, tDraw: 50 + len / (bubble ? speed * 0.8 : speed), w: bubble ? 4.6 : 2.3 + Math.min(1.7, len / 380), k: 1, bubble };
         acc += tMove + seg.tDraw;
         cursor = s[s.length - 1];
         return seg;
@@ -589,7 +598,7 @@ export function CaricatureLab() {
       const bubbleStart = segs.find((g) => g.bubble)?.t0 ?? Infinity;
 
       // ---- Zeitplan Text, Ausmalen, Signatur ----
-      const textMs = bub ? 1800 : 0;
+      const textMs = bub ? 1400 + text.length * 55 : 0;
       const tText = drawMs;
       const tColor = tText + textMs + 200;
       const durs = regions.map((r) => {
@@ -610,7 +619,6 @@ export function CaricatureLab() {
       const tEnd = tSign + signMs + 400;
 
       setPhase("zeichnen");
-      startScratch();
 
       const ctx = canvas.getContext("2d")!;
       const mk = (w = OW, h = OH) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
@@ -650,23 +658,13 @@ export function CaricatureLab() {
         return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
       };
 
-      // Text der Sprechblase vorbereiten
-      let tLines: string[] = [], tSize = 40;
-      if (bub) {
-        for (tSize = 44; tSize >= 22; tSize -= 2) {
-          ctx.font = `600 ${tSize}px ${handFont()}`;
-          tLines = wrapLines(ctx, text, bub.rw * 1.45, 3);
-          if (tLines.length * tSize * 1.05 <= bub.rh * 1.55 && tLines.every((l) => ctx.measureText(l).width <= bub.rw * 1.55)) break;
-        }
-      }
-
       let segIdx = 0;
       let lastPen: Pt = cursor;
       const start = performance.now();
 
       const frameFn = (now: number) => {
         const t = now - start;
-        let pen: Pt = lastPen, lift = 1, show = true, scratch = 0;
+        let pen: Pt = lastPen, lift = 1, show = true;
 
         // 1) Linien weiterziehen
         if (t < drawMs) {
@@ -684,11 +682,11 @@ export function CaricatureLab() {
             const L = g.bubble ? bx : lx;
             while (g.k < g.s.length && g.cum[g.k] <= target) {
               const a = g.s[g.k - 1], b = g.s[g.k];
-              L.lineWidth = g.w * pressure(g.cum[g.k] / g.len);
+              L.lineWidth = g.bubble ? g.w * (0.75 + 0.25 * pressure(g.cum[g.k] / g.len)) : g.w * pressure(g.cum[g.k] / g.len);
               L.beginPath(); L.moveTo(a[0], a[1]); L.lineTo(b[0], b[1]); L.stroke();
               g.k++;
             }
-            if (tIn - g.tMove < g.tDraw) { pen = pointAt(g, target); lift = 0; scratch = 1; break; }
+            if (tIn - g.tMove < g.tDraw) { pen = pointAt(g, target); lift = 0; break; }
             segIdx++;
           }
         } else {
@@ -702,13 +700,12 @@ export function CaricatureLab() {
         // 2) Text in der Sprechblase (Stift schreibt mit)
         const tu = bub ? (t - tText) / textMs : -1;
         if (bub && tu > 0 && tu < 1) {
-          const li = Math.min(tLines.length - 1, Math.floor(tu * tLines.length));
-          const lu = tu * tLines.length - li;
-          ctx.font = `600 ${tSize}px ${handFont()}`;
-          const lw = ctx.measureText(tLines[li]).width;
-          const y0 = bub.cy - ((tLines.length - 1) * tSize * 1.05) / 2;
-          pen = [bub.cx - lw / 2 + lw * lu, y0 + li * tSize * 1.05 + tSize * 0.2];
-          lift = 0; scratch = 0.7;
+          const n = bub.lines.length, li = Math.min(n - 1, Math.floor(tu * n)), lu = tu * n - li;
+          ctx.font = bubFont(bub.size);
+          const lw = ctx.measureText(bub.lines[li]).width;
+          const y0 = bub.cy - ((n - 1) * bub.lh) / 2;
+          pen = [bub.cx - lw / 2 + lw * lu, y0 + li * bub.lh + bub.size * 0.25 + Math.sin(t / 45) * 4];
+          lift = 0;
         }
 
         // 3) Ausmalen: Fläche für Fläche (Gesicht → Haare → Kleidung → Details → Hintergrund)
@@ -733,7 +730,7 @@ export function CaricatureLab() {
             mx.drawImage(P.tmp, P.ox, P.oy);
             if (u < 1 && P.path.length) {
               const [hx, hy] = P.path[Math.max(0, Math.min(P.path.length - 1, upto - 1))];
-              pen = [P.ox + hx, P.oy + hy]; lift = 0.15; scratch = 0.5;
+              pen = [P.ox + hx, P.oy + hy]; lift = 0.15;
             }
           });
           if (ct >= colorMs) { mx.fillStyle = "#000"; mx.fillRect(0, 0, OW, OH); }
@@ -744,11 +741,8 @@ export function CaricatureLab() {
         if (t >= tPenOut) {
           const u = ease((t - tPenOut) / exitMs);
           pen = [lastPen[0] + (OW * 1.15 - lastPen[0]) * u, lastPen[1] + (OH * 1.1 - lastPen[1]) * u];
-          lift = 1; show = u < 1; scratch = 0;
+          lift = 1; show = u < 1;
         } else lastPen = pen;
-        const v = Math.hypot(pen[0] - (frameFn as any).px || 0, pen[1] - (frameFn as any).py || 0);
-        (frameFn as any).px = pen[0]; (frameFn as any).py = pen[1];
-        setScratch(lift < 0.2 && scratch ? Math.min(0.16, v * 0.02 * scratch) * (0.8 + Math.random() * 0.4) : 0);
 
         // 4) Zusammensetzen: Papier → Farbe → Linien → Sprechblase → Signatur → Stift
         ctx.globalCompositeOperation = "source-over";
@@ -765,26 +759,29 @@ export function CaricatureLab() {
         ctx.globalCompositeOperation = "multiply";
         ctx.drawImage(lines, 0, 0);
         ctx.globalCompositeOperation = "source-over";
-        if (bub && t >= bubbleStart) {
-          // Blase weiß hinterlegen, dann Umriss und Text
+        if (bub && outline && t >= bubbleStart) {
+          // Blase weiß hinterlegen (blendet weich ein), dann Umriss und Text
           ctx.save();
-          ctx.globalAlpha = Math.min(1, (t - bubbleStart) / 400) * 0.96;
-          ctx.fillStyle = PAPER;
-          ctx.beginPath(); ctx.ellipse(bub.cx, bub.cy, bub.rw, bub.rh, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = Math.min(1, (t - bubbleStart) / 500);
+          ctx.fillStyle = "#fffdf8";
+          bubblePath(ctx, outline);
+          ctx.fill();
           ctx.restore();
           ctx.drawImage(bubC, 0, 0);
           if (tu > 0) {
             ctx.save();
-            ctx.font = `600 ${tSize}px ${handFont()}`;
-            ctx.fillStyle = "#1d1517"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            const y0 = bub.cy - ((tLines.length - 1) * tSize * 1.05) / 2;
-            tLines.forEach((ln, i) => {
-              const lu = Math.max(0, Math.min(1, tu * tLines.length - i));
+            ctx.font = bubFont(bub.size);
+            ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.lineJoin = "round";
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            const n = bub.lines.length, y0 = bub.cy - ((n - 1) * bub.lh) / 2;
+            bub.lines.forEach((ln, i) => {
+              const lu = Math.max(0, Math.min(1, tu * n - i));
               if (lu <= 0) return;
-              const lw = ctx.measureText(ln).width;
+              const lw = ctx.measureText(ln).width, y = y0 + i * bub.lh;
               ctx.save();
-              ctx.beginPath(); ctx.rect(bub.cx - lw / 2 - 4, y0 + i * tSize * 1.05 - tSize, (lw + 8) * lu, tSize * 2); ctx.clip();
-              ctx.fillText(ln, bub.cx, y0 + i * tSize * 1.05);
+              ctx.beginPath(); ctx.rect(bub.cx - lw / 2 - 6, y - bub.size, (lw + 12) * lu, bub.size * 2); ctx.clip();
+              ctx.translate(bub.cx, y); ctx.rotate(-0.025);
+              ctx.strokeText(ln, 0, 0); ctx.fillText(ln, 0, 0);
               ctx.restore();
             });
             ctx.restore();
@@ -819,7 +816,7 @@ export function CaricatureLab() {
         if (show && t < tPenOut + exitMs) drawPen(ctx, pen[0], pen[1], lift, -0.62 + Math.sin(t / 420) * 0.04);
 
         if (t < tEnd) rafRef.current = requestAnimationFrame(frameFn);
-        else { stopScratch(); setPhase("fertig"); }
+        else setPhase("fertig");
       };
       rafRef.current = requestAnimationFrame(frameFn);
     }, 60);
@@ -869,7 +866,7 @@ export function CaricatureLab() {
           <span style={lbl}>Spruch in der Sprechblase (leer = keine Blase)</span>
           <input value={message} onChange={(e) => setMessage(e.target.value)} maxLength={60} placeholder="z. B. Congrats Anna & Tom!" style={field} />
         </label>
-        <label onPointerDown={unlockAudio} style={{ ...btnMain, opacity: busy ? 0.5 : 1, pointerEvents: busy ? "none" : "auto" }}>
+        <label style={{ ...btnMain, opacity: busy ? 0.5 : 1, pointerEvents: busy ? "none" : "auto" }}>
           {skipAi ? "Fertige Zeichnung auswählen" : "📸 Selfie machen / Foto wählen"}
           <input type="file" accept="image/*" capture="user" onChange={onFile} style={{ display: "none" }} />
         </label>
@@ -877,7 +874,7 @@ export function CaricatureLab() {
           ✏️ Demo ansehen (ohne Foto, kostenlos)
         </button>
         {(phase === "fertig" || phase === "zeichnen") && imgRef.current && (
-          <button type="button" onClick={() => { unlockAudio(); play(); }} disabled={phase === "zeichnen"} style={{ ...btnGhost, opacity: phase === "zeichnen" ? 0.5 : 1 }}>
+          <button type="button" onClick={play} disabled={phase === "zeichnen"} style={{ ...btnGhost, opacity: phase === "zeichnen" ? 0.5 : 1 }}>
             ↻ Nochmal zeichnen (ohne neue KI)
           </button>
         )}
@@ -895,9 +892,6 @@ export function CaricatureLab() {
             </label>
             <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
               <input type="checkbox" checked={frame} onChange={(e) => setFrame(e.target.checked)} /> Goldrahmen anzeigen
-            </label>
-            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-              <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Zeichengeräusch des Stifts
             </label>
             <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14 }}>
               <input type="checkbox" checked={skipAi} onChange={(e) => setSkipAi(e.target.checked)} style={{ marginTop: 3 }} />
