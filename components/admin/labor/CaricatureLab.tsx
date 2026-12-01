@@ -10,6 +10,7 @@ import { pollLabCaricature, startLabCaricature } from "@/app/actions/labor-karik
  */
 
 const STYLES = [
+  { id: "airbrush", label: "Airbrush-Karikatur (wie Beispiel)" },
   { id: "charmant", label: "Charmante Karikatur" },
   { id: "skizze", label: "Porträt-Skizze" },
   { id: "comic", label: "Comic-Figur" },
@@ -239,9 +240,157 @@ function drawPen(ctx: CanvasRenderingContext2D, x: number, y: number, lift: numb
   ctx.restore();
 }
 
+// ---------- Aufbau des Bildes ----------
+// Die Zeichnung sitzt mittig, darunter bleibt Platz für die Signatur
+const IX = 60, IY = 30, IW = 680, IH = 850;
+const toOut = ([x, y]: Pt): Pt => [IX + (x / TW) * IW, IY + (y / TH) * IH];
+
+/** Farbpixel in Arbeits-Auflösung */
+function lowRes(img: HTMLImageElement): Uint8ClampedArray {
+  const c = document.createElement("canvas");
+  c.width = TW; c.height = TH;
+  const x = c.getContext("2d", { willReadFrequently: true })!;
+  x.fillStyle = "#fff"; x.fillRect(0, 0, TW, TH);
+  x.drawImage(img, 0, 0, TW, TH);
+  return x.getImageData(0, 0, TW, TH).data;
+}
+
+type Kind = "haut" | "haare" | "rest" | "detail" | "hinter";
+interface Region { kind: Kind; labels: Set<number>; area: number; x0: number; y0: number; x1: number; y1: number }
+
+/**
+ * Flächen zwischen den Linien finden und einordnen – fürs Ausmalen in der Reihenfolge eines Zeichners:
+ * Gesicht/Haut → Haare → Kleidung & Rest → kleine Details → Hintergrund.
+ */
+function findRegions(ink: Uint8Array, px: Uint8ClampedArray): Region[] {
+  const w = TW, h = TH;
+  // Linien um 1 Pixel verbreitern, damit kleine Lücken die Flächen nicht verbinden
+  const wall = new Uint8Array(ink);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (ink[i]) { wall[i - 1] = 1; wall[i + 1] = 1; wall[i - w] = 1; wall[i + w] = 1; }
+  }
+  const lab = new Int32Array(w * h).fill(-1);
+  const info: { area: number; r: number; g: number; b: number; x0: number; y0: number; x1: number; y1: number; border: boolean }[] = [];
+  const q = new Int32Array(w * h);
+  for (let s = 0; s < w * h; s++) {
+    if (wall[s] || lab[s] >= 0) continue;
+    const id = info.length;
+    const it = { area: 0, r: 0, g: 0, b: 0, x0: w, y0: h, x1: 0, y1: 0, border: false };
+    let qh = 0, qt = 0;
+    q[qt++] = s; lab[s] = id;
+    while (qh < qt) {
+      const i = q[qh++], x = i % w, y = (i / w) | 0;
+      it.area++; it.r += px[i * 4]; it.g += px[i * 4 + 1]; it.b += px[i * 4 + 2];
+      if (x < it.x0) it.x0 = x; if (x > it.x1) it.x1 = x; if (y < it.y0) it.y0 = y; if (y > it.y1) it.y1 = y;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) it.border = true;
+      const nb = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+      for (const j of nb) if (j >= 0 && !wall[j] && lab[j] < 0) { lab[j] = id; q[qt++] = j; }
+    }
+    info.push(it);
+  }
+  let bg = -1;
+  info.forEach((it, id) => { if (it.border && (bg < 0 || it.area > info[bg].area)) bg = id; });
+  const groups: Record<Kind, Region[]> = { haut: [], haare: [], rest: [], detail: [], hinter: [] };
+  const detail: Region = { kind: "detail", labels: new Set(), area: 0, x0: w, y0: h, x1: 0, y1: 0 };
+  info.forEach((it, id) => {
+    const r = it.r / it.area, g = it.g / it.area, b = it.b / it.area;
+    const L = 0.299 * r + 0.587 * g + 0.114 * b, mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = (mx - mn) / (mx || 1);
+    let kind: Kind;
+    if (id === bg) kind = "hinter";
+    else if (it.area < 60 || (L > 236 && sat < 0.08)) kind = "detail";
+    else if (r > g && g > b && r - b > 22 && L > 105 && L < 236 && sat < 0.62) kind = "haut";
+    else if (L < 112) kind = "haare";
+    else kind = "rest";
+    if (kind === "detail") {
+      detail.labels.add(id); detail.area += it.area;
+      detail.x0 = Math.min(detail.x0, it.x0); detail.y0 = Math.min(detail.y0, it.y0); detail.x1 = Math.max(detail.x1, it.x1); detail.y1 = Math.max(detail.y1, it.y1);
+    } else groups[kind].push({ kind, labels: new Set([id]), area: it.area, x0: it.x0, y0: it.y0, x1: it.x1, y1: it.y1 });
+  });
+  const byArea = (a: Region, b: Region) => b.area - a.area;
+  // Viele kleine Flächen einer Sorte zusammenfassen (sonst wirkt es hektisch)
+  const merge = (list: Region[], keep: number): Region[] => {
+    const sorted = list.sort(byArea), top = sorted.slice(0, keep), restL = sorted.slice(keep);
+    if (restL.length) {
+      const m: Region = { kind: restL[0].kind, labels: new Set(), area: 0, x0: w, y0: h, x1: 0, y1: 0 };
+      for (const r of restL) { r.labels.forEach((l) => m.labels.add(l)); m.area += r.area; m.x0 = Math.min(m.x0, r.x0); m.y0 = Math.min(m.y0, r.y0); m.x1 = Math.max(m.x1, r.x1); m.y1 = Math.max(m.y1, r.y1); }
+      top.push(m);
+    }
+    return top;
+  };
+  const out = [...merge(groups.haut, 4), ...merge(groups.haare, 4), ...merge(groups.rest, 8)];
+  if (detail.labels.size) out.push(detail);
+  out.push(...groups.hinter);
+  // Maske je Fläche (um 2 Pixel aufgeweitet, damit unter den Linien keine weißen Ränder bleiben)
+  (out as (Region & { mask?: HTMLCanvasElement })[]).forEach((r) => {
+    const pad = 3, bw = r.x1 - r.x0 + 1 + pad * 2, bh = r.y1 - r.y0 + 1 + pad * 2;
+    const c = document.createElement("canvas");
+    c.width = bw; c.height = bh;
+    const x = c.getContext("2d")!;
+    const im = x.createImageData(bw, bh);
+    for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) {
+      const gx = r.x0 - pad + xx, gy = r.y0 - pad + yy;
+      if (gx < 0 || gy < 0 || gx >= w || gy >= h) continue;
+      let on = false;
+      for (let dy = -2; dy <= 2 && !on; dy++) for (let dx = -2; dx <= 2 && !on; dx++) {
+        const X = gx + dx, Y = gy + dy;
+        if (X >= 0 && Y >= 0 && X < w && Y < h && r.labels.has(lab[Y * w + X])) on = true;
+      }
+      if (on) im.data[(yy * bw + xx) * 4 + 3] = 255;
+    }
+    x.putImageData(im, 0, 0);
+    r.mask = c;
+  });
+  return out;
+}
+
+/** Freiesten Platz für die Sprechblase suchen (oben rechts, oben links, Mitte rechts, Mitte links) */
+function bubbleSpot(px: Uint8ClampedArray) {
+  const cands: [number, number][] = [[0.79, 0.2], [0.21, 0.2], [0.8, 0.44], [0.2, 0.44]];
+  let best = cands[0], bestD = Infinity;
+  for (const [cx, cy] of cands) {
+    let n = 0, busy = 0;
+    for (let y = Math.round((cy - 0.11) * TH); y < (cy + 0.11) * TH; y += 2) for (let x = Math.round((cx - 0.18) * TW); x < (cx + 0.18) * TW; x += 2) {
+      const i = (y * TW + x) * 4;
+      n++;
+      if (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] < 228) busy++;
+    }
+    const d = busy / (n || 1);
+    if (d < bestD) { bestD = d; best = [cx, cy]; }
+  }
+  const [cx, cy] = toOut([best[0] * TW, best[1] * TH]);
+  return { cx, cy, rw: IW * 0.19, rh: IH * 0.105, left: best[0] < 0.5 };
+}
+
+/** Umriss der Sprechblase als Striche (leicht unregelmäßig wie von Hand) + Zipfel Richtung Gesicht */
+function bubbleStrokes(b: { cx: number; cy: number; rw: number; rh: number; left: boolean }): Pt[][] {
+  const ring: Pt[] = [];
+  const a0 = b.left ? -0.35 : Math.PI + 0.35; // Lücke für den Zipfel unten innen
+  for (let k = 0; k <= 70; k++) {
+    const a = a0 + 0.5 + (k / 70) * (Math.PI * 2 - 1.0);
+    const wob = 1 + Math.sin(a * 3 + 1) * 0.025;
+    ring.push([b.cx + Math.cos(a) * b.rw * wob, b.cy + Math.sin(a) * b.rh * wob]);
+  }
+  const p1 = ring[0], p2 = ring[ring.length - 1];
+  const tip: Pt = [b.cx + (b.left ? 1 : -1) * b.rw * 1.15, b.cy + b.rh * 1.35];
+  return [ring, [p2, tip, p1]];
+}
+
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number, maxLines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean), lines: string[] = [];
+  let line = "";
+  for (const wd of words) {
+    const t = line ? `${line} ${wd}` : wd;
+    if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = wd; } else line = t;
+  }
+  if (line) lines.push(line);
+  return lines.length > maxLines ? [...lines.slice(0, maxLines - 1), lines.slice(maxLines - 1).join(" ")] : lines;
+}
+
 // ---------- Komponente ----------
 export function CaricatureLab() {
-  const [style, setStyle] = useState("charmant");
+  const [style, setStyle] = useState("airbrush");
+  const [message, setMessage] = useState("Herzlichen Glückwunsch!");
   const [name, setName] = useState("Dustin");
   const [skipAi, setSkipAi] = useState(false);
   const [phase, setPhase] = useState<"idle" | "ki" | "zerlegen" | "zeichnen" | "fertig">("idle");
@@ -407,52 +556,91 @@ export function CaricatureLab() {
     setPhase("zerlegen");
     setTimeout(() => {
       const t0 = performance.now();
-      const sx = OW / TW, sy = OH / TH;
-      // Striche in Ausgabe-Koordinaten, geglättet: aus Pixel-Treppen werden weiche Kurven
-      const strokes = order(trace(thin(inkMask(img, threshold)))).map((s) => smooth(s.map(([x, y]) => [x * sx, y * sy] as Pt), 2));
+      const px = lowRes(img);
+      const ink = inkMask(img, threshold);
+      const regions = findRegions(ink, px) as (Region & { mask: HTMLCanvasElement })[];
+      const figure = order(trace(thin(new Uint8Array(ink)))).map((s) => smooth(s.map(toOut), 2));
+      const text = message.trim();
+      const bub = text ? bubbleSpot(px) : null;
+      const bubbleLines = bub ? bubbleStrokes(bub).map((s) => smooth(s, 1)) : [];
       const tTrace = Math.round(performance.now() - t0);
-      setStats((prev) => `${prev ? prev.split(" · ")[0] + " · " : ""}${strokes.length} Striche · Zerlegen ${tTrace} ms`);
+      setStats((prev) => `${prev ? prev.split(" · ")[0] + " · " : ""}${figure.length} Striche · ${regions.length} Flächen · ${tTrace} ms`);
 
-      // Zeitplan: je Strich erst „hinfahren“ (Stift in der Luft), dann zeichnen – lange Linien zügig, Details langsamer
-      type Seg = { s: Pt[]; cum: number[]; len: number; from: Pt; t0: number; tMove: number; tDraw: number; w: number; k: number };
+      // ---- Zeitplan Linien (Figur, dann Sprechblase) ----
+      type Seg = { s: Pt[]; cum: number[]; len: number; from: Pt; t0: number; tMove: number; tDraw: number; w: number; k: number; bubble: boolean };
       let cursor: Pt = [OW * 1.05, OH * 0.9];
       let acc = 0;
-      const segs: Seg[] = strokes.map((s) => {
+      const mkSeg = (s: Pt[], bubble: boolean): Seg => {
         const cum = [0];
         for (let k = 1; k < s.length; k++) cum.push(cum[k - 1] + Math.hypot(s[k][0] - s[k - 1][0], s[k][1] - s[k - 1][1]));
         const len = cum[cum.length - 1] || 1;
         const dist = Math.hypot(s[0][0] - cursor[0], s[0][1] - cursor[1]);
         const tMove = 70 + Math.min(380, dist * 0.7);
         const speed = 0.45 + 0.9 * Math.min(1, len / 600);
-        const seg: Seg = { s, cum, len, from: cursor, t0: acc, tMove, tDraw: 50 + len / speed, w: 2.3 + Math.min(1.7, len / 380), k: 1 };
+        const seg: Seg = { s, cum, len, from: cursor, t0: acc, tMove, tDraw: 50 + len / speed, w: bubble ? 3.2 : 2.3 + Math.min(1.7, len / 380), k: 1, bubble };
         acc += tMove + seg.tDraw;
         cursor = s[s.length - 1];
         return seg;
-      });
+      };
+      const segs: Seg[] = [...figure.map((s) => mkSeg(s, false)), ...bubbleLines.map((s) => mkSeg(s, true))];
       const drawMs = seconds * 1000;
       const f = drawMs / (acc || 1);
       for (const g of segs) { g.t0 *= f; g.tMove *= f; g.tDraw *= f; }
-      const exitMs = 700, colorMs = 4200, signMs = 1900;
-      const tColor = drawMs + exitMs * 0.4;
-      const tSign = tColor + colorMs;
-      const tEnd = tSign + signMs + 300;
+      const bubbleStart = segs.find((g) => g.bubble)?.t0 ?? Infinity;
+
+      // ---- Zeitplan Text, Ausmalen, Signatur ----
+      const textMs = bub ? 1800 : 0;
+      const tText = drawMs;
+      const tColor = tText + textMs + 200;
+      const durs = regions.map((r) => {
+        const areaOut = r.area * (IW / TW) * (IH / TH);
+        return r.kind === "hinter" ? 1600 : r.kind === "detail" ? 900 : 260 + Math.sqrt(areaOut) * 2.4;
+      });
+      const colorRaw = durs.reduce((a, b) => a + b, 0) || 1;
+      const colorMs = Math.min(10000, Math.max(5000, colorRaw));
+      let accC = 0;
+      const plan = regions.map((r, i) => {
+        const d = (durs[i] / colorRaw) * colorMs;
+        const p = { r, t0: accC, d };
+        accC += d;
+        return p;
+      });
+      const exitMs = 700, signMs = 1900;
+      const tSign = tColor + colorMs + 150;
+      const tEnd = tSign + signMs + 400;
 
       setPhase("zeichnen");
       startScratch();
 
       const ctx = canvas.getContext("2d")!;
-      const mk = () => { const c = document.createElement("canvas"); c.width = OW; c.height = OH; return c; };
+      const mk = (w = OW, h = OH) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
       const lines = mk(), lx = lines.getContext("2d")!;
-      lx.lineCap = "round"; lx.lineJoin = "round"; lx.strokeStyle = INK;
+      const bubC = mk(), bx = bubC.getContext("2d")!;
+      for (const c of [lx, bx]) { c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = INK; }
       const color = mk();
-      color.getContext("2d")!.drawImage(img, 0, 0, OW, OH);
+      color.getContext("2d")!.drawImage(img, IX, IY, IW, IH);
       const mask = mk(), mx = mask.getContext("2d")!;
       const tmp = mk(), tx = tmp.getContext("2d")!;
 
-      // Pinselbahnen für die Farbe: von oben nach unten, jede Bahn von links nach rechts
-      const bands = Array.from({ length: 13 }, (_, i) => ({
-        y: OH * (0.03 + i * 0.077), amp: 10 + Math.random() * 16, ph: Math.random() * 6, start: i * 0.05, dur: 0.42, last: -60,
-      }));
+      // Ausmal-Pfade je Fläche: Schlangenlinien über die Fläche (in Ausgabe-Koordinaten)
+      const paints = plan.map(({ r }) => {
+        const [ox0, oy0] = toOut([r.x0 - 3, r.y0 - 3]);
+        const [ox1, oy1] = toOut([r.x1 + 4, r.y1 + 4]);
+        const bw = Math.max(4, Math.round(ox1 - ox0)), bh = Math.max(4, Math.round(oy1 - oy0));
+        const rad = Math.max(16, Math.min(46, Math.sqrt(bw * bh) / 5));
+        const path: Pt[] = [];
+        const rows = Math.max(1, Math.ceil(bh / (rad * 1.1)));
+        for (let i = 0; i <= rows; i++) {
+          const y = (i / rows) * bh;
+          const xs = i % 2 ? [bw, 0] : [0, bw];
+          for (let x = 0; x <= bw; x += rad * 0.55) path.push([i % 2 ? bw - x : x, y + Math.sin(x / 40) * rad * 0.2]);
+          void xs;
+        }
+        const paint = mk(bw, bh), pm = mk(bw, bh);
+        pm.getContext("2d")!.drawImage(r.mask, 0, 0, bw, bh);
+        return { ox: ox0, oy: oy0, bw, bh, rad, path, done: 0, paint, pctx: paint.getContext("2d")!, maskC: pm, tmp: mk(bw, bh) };
+      });
+
       const pressure = (u: number) => 0.32 + 0.68 * Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, u))), 0.55);
       const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
       const pointAt = (g: Seg, L: number): Pt => {
@@ -462,68 +650,107 @@ export function CaricatureLab() {
         return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
       };
 
+      // Text der Sprechblase vorbereiten
+      let tLines: string[] = [], tSize = 40;
+      if (bub) {
+        for (tSize = 44; tSize >= 22; tSize -= 2) {
+          ctx.font = `600 ${tSize}px ${handFont()}`;
+          tLines = wrapLines(ctx, text, bub.rw * 1.45, 3);
+          if (tLines.length * tSize * 1.05 <= bub.rh * 1.55 && tLines.every((l) => ctx.measureText(l).width <= bub.rw * 1.55)) break;
+        }
+      }
+
       let segIdx = 0;
       let lastPen: Pt = cursor;
       const start = performance.now();
 
       const frameFn = (now: number) => {
         const t = now - start;
+        let pen: Pt = lastPen, lift = 1, show = true, scratch = 0;
 
-        // 1) Linien: alle Striche bis „jetzt“ weiterziehen (mit Druck: dünn – kräftig – dünn)
-        let pen: Pt = [OW * 1.05, OH * 0.9], lift = 1;
-        while (segIdx < segs.length) {
-          const g = segs[segIdx];
-          if (t < g.t0) break;
-          const tIn = t - g.t0;
-          if (tIn < g.tMove) {
-            const u = ease(tIn / g.tMove);
-            pen = [g.from[0] + (g.s[0][0] - g.from[0]) * u, g.from[1] + (g.s[0][1] - g.from[1]) * u];
-            lift = Math.sin(Math.PI * Math.min(1, tIn / g.tMove));
-            break;
-          }
-          const target = ease((tIn - g.tMove) / g.tDraw) * g.len;
-          while (g.k < g.s.length && g.cum[g.k] <= target) {
-            const a = g.s[g.k - 1], b = g.s[g.k];
-            lx.lineWidth = g.w * pressure(g.cum[g.k] / g.len);
-            lx.beginPath(); lx.moveTo(a[0], a[1]); lx.lineTo(b[0], b[1]); lx.stroke();
-            g.k++;
-          }
-          if (tIn - g.tMove < g.tDraw) { pen = pointAt(g, target); lift = 0; break; }
-          segIdx++;
-        }
-        if (t >= drawMs) {
-          // Stift verlässt das Bild
-          const u = ease((t - drawMs) / exitMs);
-          pen = [lastPen[0] + (OW * 1.15 - lastPen[0]) * u, lastPen[1] + (OH * 1.1 - lastPen[1]) * u];
-          lift = 1;
-        }
-        const v = Math.hypot(pen[0] - lastPen[0], pen[1] - lastPen[1]);
-        if (t < drawMs) lastPen = pen;
-        setScratch(lift < 0.05 && t < drawMs ? Math.min(0.16, v * 0.02) * (0.8 + Math.random() * 0.4) : 0);
-
-        // 2) Farbe in Pinselzügen
-        const ct = (t - tColor) / colorMs;
-        if (ct > 0) {
-          for (const b of bands) {
-            const u = (ct - b.start) / b.dur;
-            if (u <= 0) continue;
-            const head = -60 + (OW + 120) * ease(Math.min(1, u));
-            for (let x = b.last; x <= head; x += 16) {
-              const y = b.y + Math.sin(x / 90 + b.ph) * b.amp + (Math.random() - 0.5) * 14;
-              const r = 70 + Math.random() * 26;
-              const gr = mx.createRadialGradient(x, y, 0, x, y, r);
-              gr.addColorStop(0, "rgba(0,0,0,0.5)");
-              gr.addColorStop(0.7, "rgba(0,0,0,0.25)");
-              gr.addColorStop(1, "rgba(0,0,0,0)");
-              mx.fillStyle = gr;
-              mx.beginPath(); mx.arc(x, y, r, 0, Math.PI * 2); mx.fill();
+        // 1) Linien weiterziehen
+        if (t < drawMs) {
+          while (segIdx < segs.length) {
+            const g = segs[segIdx];
+            if (t < g.t0) break;
+            const tIn = t - g.t0;
+            if (tIn < g.tMove) {
+              const u = ease(tIn / g.tMove);
+              pen = [g.from[0] + (g.s[0][0] - g.from[0]) * u, g.from[1] + (g.s[0][1] - g.from[1]) * u];
+              lift = Math.sin(Math.PI * Math.min(1, tIn / g.tMove));
+              break;
             }
-            b.last = Math.max(b.last, head);
+            const target = ease((tIn - g.tMove) / g.tDraw) * g.len;
+            const L = g.bubble ? bx : lx;
+            while (g.k < g.s.length && g.cum[g.k] <= target) {
+              const a = g.s[g.k - 1], b = g.s[g.k];
+              L.lineWidth = g.w * pressure(g.cum[g.k] / g.len);
+              L.beginPath(); L.moveTo(a[0], a[1]); L.lineTo(b[0], b[1]); L.stroke();
+              g.k++;
+            }
+            if (tIn - g.tMove < g.tDraw) { pen = pointAt(g, target); lift = 0; scratch = 1; break; }
+            segIdx++;
           }
-          if (ct >= 1) { mx.globalAlpha = Math.min(1, (ct - 1) * 4); mx.fillStyle = "#000"; mx.fillRect(0, 0, OW, OH); mx.globalAlpha = 1; }
+        } else {
+          // restliche Linien sicher fertig zeichnen
+          for (; segIdx < segs.length; segIdx++) {
+            const g = segs[segIdx], L = g.bubble ? bx : lx;
+            for (; g.k < g.s.length; g.k++) { const a = g.s[g.k - 1], b = g.s[g.k]; L.lineWidth = g.w * pressure(g.cum[g.k] / g.len); L.beginPath(); L.moveTo(a[0], a[1]); L.lineTo(b[0], b[1]); L.stroke(); }
+          }
         }
 
-        // 3) Zusammensetzen: Papier → Farbe (maskiert) → Linien
+        // 2) Text in der Sprechblase (Stift schreibt mit)
+        const tu = bub ? (t - tText) / textMs : -1;
+        if (bub && tu > 0 && tu < 1) {
+          const li = Math.min(tLines.length - 1, Math.floor(tu * tLines.length));
+          const lu = tu * tLines.length - li;
+          ctx.font = `600 ${tSize}px ${handFont()}`;
+          const lw = ctx.measureText(tLines[li]).width;
+          const y0 = bub.cy - ((tLines.length - 1) * tSize * 1.05) / 2;
+          pen = [bub.cx - lw / 2 + lw * lu, y0 + li * tSize * 1.05 + tSize * 0.2];
+          lift = 0; scratch = 0.7;
+        }
+
+        // 3) Ausmalen: Fläche für Fläche (Gesicht → Haare → Kleidung → Details → Hintergrund)
+        const ct = t - tColor;
+        if (ct > 0) {
+          plan.forEach((p, i) => {
+            const u = (ct - p.t0) / p.d;
+            if (u <= 0 || paints[i].done >= paints[i].path.length) return;
+            const P = paints[i];
+            const upto = Math.min(P.path.length, Math.ceil(ease(Math.min(1, u)) * P.path.length));
+            for (; P.done < upto; P.done++) {
+              const [x, y] = P.path[P.done];
+              const rr = P.rad * (0.85 + Math.random() * 0.3);
+              const gr = P.pctx.createRadialGradient(x, y, 0, x, y, rr);
+              gr.addColorStop(0, "rgba(0,0,0,0.75)"); gr.addColorStop(0.75, "rgba(0,0,0,0.45)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+              P.pctx.fillStyle = gr; P.pctx.beginPath(); P.pctx.arc(x, y, rr, 0, Math.PI * 2); P.pctx.fill();
+            }
+            if (u >= 1) { P.pctx.fillStyle = "#000"; P.pctx.fillRect(0, 0, P.bw, P.bh); P.done = P.path.length; }
+            const T = P.tmp.getContext("2d")!;
+            T.globalCompositeOperation = "source-over"; T.clearRect(0, 0, P.bw, P.bh); T.drawImage(P.paint, 0, 0);
+            T.globalCompositeOperation = "destination-in"; T.drawImage(P.maskC, 0, 0);
+            mx.drawImage(P.tmp, P.ox, P.oy);
+            if (u < 1 && P.path.length) {
+              const [hx, hy] = P.path[Math.max(0, Math.min(P.path.length - 1, upto - 1))];
+              pen = [P.ox + hx, P.oy + hy]; lift = 0.15; scratch = 0.5;
+            }
+          });
+          if (ct >= colorMs) { mx.fillStyle = "#000"; mx.fillRect(0, 0, OW, OH); }
+        }
+
+        // Stift: am Ende aus dem Bild fahren
+        const tPenOut = tColor + colorMs;
+        if (t >= tPenOut) {
+          const u = ease((t - tPenOut) / exitMs);
+          pen = [lastPen[0] + (OW * 1.15 - lastPen[0]) * u, lastPen[1] + (OH * 1.1 - lastPen[1]) * u];
+          lift = 1; show = u < 1; scratch = 0;
+        } else lastPen = pen;
+        const v = Math.hypot(pen[0] - (frameFn as any).px || 0, pen[1] - (frameFn as any).py || 0);
+        (frameFn as any).px = pen[0]; (frameFn as any).py = pen[1];
+        setScratch(lift < 0.2 && scratch ? Math.min(0.16, v * 0.02 * scratch) * (0.8 + Math.random() * 0.4) : 0);
+
+        // 4) Zusammensetzen: Papier → Farbe → Linien → Sprechblase → Signatur → Stift
         ctx.globalCompositeOperation = "source-over";
         ctx.drawImage(paper, 0, 0);
         if (ct > 0) {
@@ -538,27 +765,50 @@ export function CaricatureLab() {
         ctx.globalCompositeOperation = "multiply";
         ctx.drawImage(lines, 0, 0);
         ctx.globalCompositeOperation = "source-over";
+        if (bub && t >= bubbleStart) {
+          // Blase weiß hinterlegen, dann Umriss und Text
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, (t - bubbleStart) / 400) * 0.96;
+          ctx.fillStyle = PAPER;
+          ctx.beginPath(); ctx.ellipse(bub.cx, bub.cy, bub.rw, bub.rh, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          ctx.drawImage(bubC, 0, 0);
+          if (tu > 0) {
+            ctx.save();
+            ctx.font = `600 ${tSize}px ${handFont()}`;
+            ctx.fillStyle = "#1d1517"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            const y0 = bub.cy - ((tLines.length - 1) * tSize * 1.05) / 2;
+            tLines.forEach((ln, i) => {
+              const lu = Math.max(0, Math.min(1, tu * tLines.length - i));
+              if (lu <= 0) return;
+              const lw = ctx.measureText(ln).width;
+              ctx.save();
+              ctx.beginPath(); ctx.rect(bub.cx - lw / 2 - 4, y0 + i * tSize * 1.05 - tSize, (lw + 8) * lu, tSize * 2); ctx.clip();
+              ctx.fillText(ln, bub.cx, y0 + i * tSize * 1.05);
+              ctx.restore();
+            });
+            ctx.restore();
+          }
+        }
 
-        // 4) Signatur mit Schwung
         const st = (t - tSign) / signMs;
         if (st > 0 && name.trim()) {
-          const label = `${name.trim()} · ${new Date().getFullYear()}`;
+          const label = name.trim();
           ctx.save();
-          ctx.font = `600 56px ${handFont()}`;
+          ctx.font = `600 64px ${handFont()}`;
           const tw = ctx.measureText(label).width;
-          const rx = OW * 0.92, ry = OH * 0.945;
-          ctx.translate(rx, ry); ctx.rotate(-0.06);
+          ctx.translate(OW * 0.9, IY + IH + 62); ctx.rotate(-0.05);
           ctx.save();
-          ctx.beginPath(); ctx.rect(-tw - 10, -60, (tw + 20) * Math.min(1, st / 0.75), 80); ctx.clip();
-          ctx.fillStyle = "#3a2a2e"; ctx.textAlign = "right"; ctx.fillText(label, 0, 0);
+          ctx.beginPath(); ctx.rect(-tw - 10, -70, (tw + 20) * Math.min(1, st / 0.75), 90); ctx.clip();
+          ctx.fillStyle = "#2a1d21"; ctx.textAlign = "right"; ctx.fillText(label, 0, 0);
           ctx.restore();
           const su = Math.max(0, Math.min(1, (st - 0.7) / 0.3));
           if (su > 0) {
-            ctx.strokeStyle = "#3a2a2e"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+            ctx.strokeStyle = "#2a1d21"; ctx.lineWidth = 2.8; ctx.lineCap = "round";
             ctx.beginPath();
             const steps = Math.ceil(40 * su);
             for (let i = 0; i <= steps; i++) {
-              const q = i / 40, x = -tw * 0.95 + tw * 1.05 * q, y = 16 + Math.sin(q * Math.PI) * -6 + q * 4;
+              const q2 = i / 40, x = -tw * 0.95 + tw * 1.05 * q2, y = 18 - Math.sin(q2 * Math.PI) * 6 + q2 * 4;
               if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
             }
             ctx.stroke();
@@ -566,8 +816,7 @@ export function CaricatureLab() {
           ctx.restore();
         }
 
-        // 5) Stift obendrauf
-        if (t < drawMs + exitMs) drawPen(ctx, pen[0], pen[1], lift, -0.62 + Math.sin(t / 420) * 0.04);
+        if (show && t < tPenOut + exitMs) drawPen(ctx, pen[0], pen[1], lift, -0.62 + Math.sin(t / 420) * 0.04);
 
         if (t < tEnd) rafRef.current = requestAnimationFrame(frameFn);
         else { stopScratch(); setPhase("fertig"); }
@@ -615,6 +864,10 @@ export function CaricatureLab() {
         <label style={{ display: "block" }}>
           <span style={lbl}>Name für die Signatur</span>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} style={field} />
+        </label>
+        <label style={{ display: "block" }}>
+          <span style={lbl}>Spruch in der Sprechblase (leer = keine Blase)</span>
+          <input value={message} onChange={(e) => setMessage(e.target.value)} maxLength={60} placeholder="z. B. Congrats Anna & Tom!" style={field} />
         </label>
         <label onPointerDown={unlockAudio} style={{ ...btnMain, opacity: busy ? 0.5 : 1, pointerEvents: busy ? "none" : "auto" }}>
           {skipAi ? "Fertige Zeichnung auswählen" : "📸 Selfie machen / Foto wählen"}

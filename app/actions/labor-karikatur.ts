@@ -17,6 +17,16 @@ const LINES =
   "Do not add any text, letters, names, signatures, logos or watermarks.";
 
 const LAB_STYLES = {
+  airbrush: {
+    label: "Airbrush-Karikatur",
+    prompt:
+      "Turn this photo into a professional live-event caricature in airbrush and marker style, as drawn by a caricature artist at a wedding: " +
+      "bust portrait (head, shoulders and upper body), noticeably enlarged head on a slimmer body, friendly and flattering exaggeration of the most characteristic features " +
+      "(smile, hair, eyes), never mean. " + KEEP +
+      "Style: bold, clean, confident black ink outlines around every shape (face, hair, eyes, nose, mouth, ears, clothes), vibrant colors with soft airbrush shading and small white highlights. " +
+      "Behind the person a loose, colorful paint splash (one warm color) with a few drips. The person is centered and fills about three quarters of the image height; " +
+      "everything else is plain white paper. Do not add any text, letters, speech bubbles, names, signatures, logos or watermarks.",
+  },
   charmant: {
     label: "Charmante Karikatur",
     prompt:
