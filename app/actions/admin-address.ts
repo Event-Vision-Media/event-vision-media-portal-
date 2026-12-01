@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdminAuthenticated } from "@/lib/require-admin";
 import { logActivity } from "@/lib/activity-log";
+import { namesFromBooking, occasionFromBooking } from "@/lib/guestbook-game";
 
 /** Ansprache (Du/Sie/automatisch) und Anrede (Frau/Herr/keine) einer Buchung festlegen. */
 export async function setAddressing(bookingId: string, form: string, salutation: string, name?: string): Promise<{ success?: boolean; error?: string }> {
@@ -25,4 +26,36 @@ export async function setAddressing(bookingId: string, form: string, salutation:
   );
   revalidatePath(`/admin/bookings/${bookingId}`);
   return { success: true };
+}
+
+/**
+ * Anlass nachträglich ändern (z. B. „Hochzeit“ → „50. Geburtstag“). Gilt für Mails, Portal, Vertrag und Rechnungen,
+ * die ab jetzt erstellt werden. Das Gästebuch-Spiel zieht mit – aber nur, solange der Kunde dort nichts selbst geändert hat.
+ */
+export async function setOccasion(bookingId: string, occasion: string): Promise<{ success?: boolean; error?: string; gameUpdated?: boolean }> {
+  if (!(await isAdminAuthenticated())) return { error: "Nicht angemeldet." };
+  const next = occasion.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!next) return { error: "Bitte einen Anlass eingeben." };
+  const supabase = createAdminClient();
+  const { data: b } = await supabase.from("bookings").select("id, occasion, customer_type, company, couple_names, customer_name").eq("id", bookingId).maybeSingle();
+  if (!b) return { error: "Buchung nicht gefunden." };
+  if ((b.occasion ?? "") === next) return { success: true };
+  const { error } = await supabase.from("bookings").update({ occasion: next }).eq("id", bookingId);
+  if (error) return { error: "Konnte nicht gespeichert werden." };
+
+  let gameUpdated = false;
+  const { data: game } = await supabase.from("guestbook_games").select("occasion, names").eq("booking_id", bookingId).maybeSingle();
+  if (game) {
+    const before = occasionFromBooking(b);
+    const after = occasionFromBooking({ ...b, occasion: next });
+    if (before !== after && game.occasion === before) {
+      const patch: Record<string, string | null> = { occasion: after };
+      if ((game.names ?? "") === namesFromBooking(b, before)) patch.names = namesFromBooking(b, after) || null;
+      gameUpdated = !(await supabase.from("guestbook_games").update(patch).eq("booking_id", bookingId)).error;
+    }
+  }
+  await logActivity(bookingId, "anlass_geaendert", `Anlass: „${b.occasion ?? "–"}“ → „${next}“${gameUpdated ? " (Gästebuch-Spiel angepasst)" : ""}`);
+  revalidatePath(`/admin/bookings/${bookingId}`);
+  revalidatePath("/admin/anfragen");
+  return { success: true, gameUpdated };
 }

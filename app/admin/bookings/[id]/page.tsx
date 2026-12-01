@@ -434,6 +434,7 @@ export default async function AdminBookingDetailPage(props: {
           name={booking.customer_name || booking.couple_names || ""}
           addressForm={booking.address_form ?? null}
           salutation={booking.salutation ?? null}
+          occasion={booking.occasion ?? null}
         />
 
         <MailPlanCard booking={booking} />
