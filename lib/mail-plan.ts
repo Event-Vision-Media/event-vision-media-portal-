@@ -8,6 +8,7 @@ import { dateFromText } from "@/lib/calendar";
 import { contractRequired } from "@/lib/contract";
 import { getPaymentSummary } from "@/lib/payments";
 import { bookedExtraNamesFor, gameAccess, getGame } from "@/lib/guestbook-game-server";
+import { getPhotoGame, photoGameAccess } from "@/lib/photo-game-server";
 import { GALLERY_UNLOCK_DAYS, getAudioGreetingDeadline, type Booking } from "@/lib/types";
 import {
   CONTRACT_REMINDER_AFTER_DAYS,
@@ -129,6 +130,12 @@ export async function mailPlanFor(b: Booking): Promise<MailPlan> {
   if (gameAccess(b, extraNames, game).active && !logged.has("spiel_erinnerung") && !logged.has("spielkarte_geoeffnet")) {
     const date = maxDate(today, add(event, -GAME_REMINDER_MAX_DAYS));
     if (date <= add(event, -GAME_REMINDER_MIN_DAYS)) push(date, "Gästebuch-Spiel: QR-Aufsteller drucken", false);
+  }
+
+  // Foto-Spiel (Glücksrad): QR-Aufsteller
+  if (!logged.has("foto_spiel_erinnerung") && !logged.has("foto_aufsteller_geoeffnet") && photoGameAccess(b, extraNames, await getPhotoGame(b.id).catch(() => null)).active) {
+    const date = maxDate(today, add(event, -GAME_REMINDER_MAX_DAYS));
+    if (date <= add(event, -GAME_REMINDER_MIN_DAYS)) push(date, "Foto-Spiel: QR-Aufsteller drucken", false);
   }
 
   // Nach dem Event: Danke + das, was gebucht ist (Fotos / 360°-Videos / Audios) + Bewertung

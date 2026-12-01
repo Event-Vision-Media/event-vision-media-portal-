@@ -36,6 +36,7 @@ import { vbAddonState } from "@/lib/vb-upsell";
 import { getPlan } from "@/components/visionbooth/packages";
 import { invoiceTitle, listInvoices } from "@/lib/invoices";
 import type { LayoutProof } from "@/lib/types";
+import { getPhotoGame, photoGameAccess } from "@/lib/photo-game-server";
 
 export const dynamic = "force-dynamic";
 
@@ -165,6 +166,8 @@ export default async function DashboardPage() {
     : null;
 
   const hasAudioGuestbook = bookingHasAudioGuestbook(booking.product_type, bookedExtraNames, booking.inquiry_items);
+  // Foto-Spiel (Glücksrad): Kachel, sobald gebucht bzw. freigeschaltet
+  const photoGameAcc = photoGameAccess(booking, bookedExtraNames, await getPhotoGame(booking.id).catch(() => null));
 
   let audioGreetingMissing = false;
   if (hasAudioGuestbook) {
@@ -609,6 +612,25 @@ export default async function DashboardPage() {
                 <Button className="w-full" variant={audioGreetingMissing ? "primary" : "ghost"}>
                   {audioGreetingMissing ? "Jetzt hochladen" : "Audiogästebuch ansehen"}
                 </Button>
+              </Link>
+            </Card>
+          )}
+
+          {photoGameAcc.active && (
+            <Card className="group flex flex-col justify-between transition-shadow duration-300 hover:shadow-card-hover">
+              <div>
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-gold-500 to-gold-700 text-white shadow-sm">
+                    <SparkleIcon className="h-5 w-5" />
+                  </span>
+                </div>
+                <h3 className="font-medium text-anthracite-800">Foto-Spiel</h3>
+                <p className="mt-1 text-sm text-anthracite-500">
+                  {t("Glücksrad mit Foto-Aufgaben: Anlass, Namen und eigene Aufgaben einstellen, QR-Aufsteller drucken.", "Glücksrad mit Foto-Aufgaben: Anlass, Namen und eigene Aufgaben einstellen, QR-Aufsteller drucken.")}
+                </p>
+              </div>
+              <Link href="/dashboard/foto-spiel" className="mt-4">
+                <Button className="w-full" variant="ghost">Foto-Spiel einrichten</Button>
               </Link>
             </Card>
           )}

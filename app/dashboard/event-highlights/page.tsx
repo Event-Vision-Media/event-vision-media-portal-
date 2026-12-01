@@ -10,6 +10,8 @@ import type { BookingExtra, Extra, ExtraVariant } from "@/lib/types";
 import { bundledExtraNames, extraNamesCoveredByPackages } from "@/lib/catalog";
 import { GAME_EXTRA_NAME } from "@/lib/guestbook-game";
 import { getGame } from "@/lib/guestbook-game-server";
+import { getPhotoGame } from "@/lib/photo-game-server";
+import { PHOTO_EXTRA_NAME } from "@/lib/photo-game";
 import { usesSie } from "@/lib/address";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +37,7 @@ export default async function EventHighlightsPage(props: { searchParams: Promise
   // Gästebuch-Spiel nur anbieten, wenn es nicht schon im Paket steckt (Komfort/Premium) oder freigeschaltet ist.
   // Andere Bundle-Extras bleiben sichtbar – z. B. der Hintergrund, dessen Motiv hier gewählt wird.
   if (bundledExtraNames(booking.inquiry_items).includes(GAME_EXTRA_NAME) || (await getGame(booking.id))?.admin_enabled) coveredByPackages.add(GAME_EXTRA_NAME);
+  if ((await getPhotoGame(booking.id).catch(() => null))?.admin_enabled) coveredByPackages.add(PHOTO_EXTRA_NAME);
   const sie = usesSie(booking);
   // Reihenfolge je Kundentyp; nur Extras, die zum gebuchten Gerät passen
   const devices = bookingDevices(booking);

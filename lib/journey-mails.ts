@@ -8,7 +8,7 @@ import { PRODUCT_LABELS, daysUntil, handoverFor, hasDelivery, type DeviceKey } f
 import { dateFromText } from "@/lib/calendar";
 import { contractRequired, depositForBooking, fullPaymentTerms, isShortNotice, restDueDaysFor, SHORT_LAST_DAYS } from "@/lib/contract";
 import { logActivity } from "@/lib/activity-log";
-import { reviewReminderMail, galleryExpiryMail, gameReminderMail, greetingAdminMail, greetingReminderMail, rebookingMail, waitingInquiriesMail, cashReminderMail, pickupReminderMail, contractReminderMail, depositReminderMail, followupMail, reminderMail, restTransferReminderMail, sendEmail, type MailBooking } from "@/lib/email";
+import { reviewReminderMail, galleryExpiryMail, gameReminderMail, photoGameReminderMail, greetingAdminMail, greetingReminderMail, rebookingMail, waitingInquiriesMail, cashReminderMail, pickupReminderMail, contractReminderMail, depositReminderMail, followupMail, reminderMail, restTransferReminderMail, sendEmail, type MailBooking } from "@/lib/email";
 import { getPaymentSummary } from "@/lib/payments";
 import { GALLERY_UNLOCK_DAYS, getAudioGreetingDeadline, type Booking } from "@/lib/types";
 import { deliveryUpsells } from "@/lib/delivery-upsell";
@@ -18,6 +18,8 @@ import { activeVbPromo, vbPrice } from "@/lib/vb-promo";
 import { usesSie } from "@/lib/address";
 import { gameTitle, namesFromBooking, occasionFromBooking } from "@/lib/guestbook-game";
 import { gameAccess, gameConfig, type GuestbookGameRow } from "@/lib/guestbook-game-server";
+import { ageFromOccasion, photoGameTitle } from "@/lib/photo-game";
+import { photoGameAccess, photoGameConfig, type PhotoGameRow } from "@/lib/photo-game-server";
 import { GALLERY_DAYS, GALLERY_EXTENSIONS, GALLERY_MAX_DAYS, GALLERY_REMIND_DAYS } from "@/lib/event-gallery";
 import { galleryPublicUrl } from "@/lib/event-gallery-server";
 
@@ -56,6 +58,8 @@ export interface JourneyRunResult {
   greetingReminders: { booking: string; kind: "bald" | "ueberfaellig"; sent: boolean }[];
   /** Gästebuch-Spiel: Erinnerung an den QR-Aufsteller. */
   gameReminders: { booking: string; sent: boolean }[];
+  /** Foto-Spiel (Glücksrad): Erinnerung an den QR-Aufsteller. */
+  photoGameReminders: { booking: string; sent: boolean }[];
   /** Online-Galerie läuft in wenigen Tagen ab (mit Verlängerungs-Angebot). */
   galleryExpiry: { booking: string; sent: boolean }[];
 }
@@ -136,7 +140,7 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
   };
-  const result: JourneyRunResult = { reminders: [], followups: [], reviewReminders: [], contractReminders: [], paymentReminders: [], pickupReminders: [], waitingInquiries: [], adminDigestSent: false, rebookingOffers: [], greetingReminders: [], gameReminders: [], galleryExpiry: [] };
+  const result: JourneyRunResult = { reminders: [], followups: [], reviewReminders: [], contractReminders: [], paymentReminders: [], pickupReminders: [], waitingInquiries: [], adminDigestSent: false, rebookingOffers: [], greetingReminders: [], gameReminders: [], photoGameReminders: [], galleryExpiry: [] };
 
   // ---- Für dich: Anfragen, die seit über 24 Stunden unbeantwortet sind ----
   const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
@@ -465,13 +469,17 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
     .limit(MAX_PER_RUN);
   const gameIds = (gameCandidates ?? []).map((b) => b.id);
   if (gameIds.length) {
-    const [{ data: games }, { data: gameLogs }, { data: gameExtras }] = await Promise.all([
+    const [{ data: games }, { data: gameLogs }, { data: gameExtras }, { data: photoGames }, { data: photoLogs }] = await Promise.all([
       supabase.from("guestbook_games").select("*").in("booking_id", gameIds),
       supabase.from("activity_log").select("booking_id").in("event_type", ["spiel_erinnerung", "spielkarte_geoeffnet"]).in("booking_id", gameIds),
       supabase.from("booking_extras").select("booking_id, extras(name)").in("booking_id", gameIds),
+      supabase.from("photo_games").select("*").in("booking_id", gameIds),
+      supabase.from("activity_log").select("booking_id").in("event_type", ["foto_spiel_erinnerung", "foto_aufsteller_geoeffnet"]).in("booking_id", gameIds),
     ]);
     const gameBy = new Map(((games ?? []) as GuestbookGameRow[]).map((g) => [g.booking_id, g]));
+    const photoBy = new Map(((photoGames ?? []) as PhotoGameRow[]).map((g) => [g.booking_id, g]));
     const done = new Set((gameLogs ?? []).map((r) => r.booking_id));
+    const photoDone = new Set((photoLogs ?? []).map((r) => r.booking_id));
     const extraNames = new Map<string, string[]>();
     for (const r of (gameExtras ?? []) as { booking_id: string; extras: { name: string } | { name: string }[] | null }[]) {
       const list = extraNames.get(r.booking_id) ?? [];
@@ -492,6 +500,24 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
       }
       if (sent || dryRun) mailedToday.add(b.id);
       result.gameReminders.push({ booking: b.booking_code, sent });
+    }
+    // Foto-Spiel: gleiche Regel – ist heute schon eine Mail raus (z. B. die fürs Gästebuch-Spiel), kommt sie am Folgetag
+    for (const b of (gameCandidates ?? []) as Booking[]) {
+      if (photoDone.has(b.id) || mailedToday.has(b.id)) continue;
+      const game = photoBy.get(b.id) ?? null;
+      if (!photoGameAccess(b, extraNames.get(b.id) ?? [], game).active) continue;
+      const occasion = game?.occasion ?? occasionFromBooking(b);
+      const title = game
+        ? photoGameTitle(photoGameConfig(game))
+        : photoGameTitle({ occasion, names: namesFromBooking(b, occasion), age: occasion === "geburtstag" ? ageFromOccasion(b.occasion) : null });
+      let sent = false;
+      if (!dryRun) {
+        const mail = photoGameReminderMail(toMailBooking(b), title);
+        sent = (await sendEmail({ to: b.email!, ...mail })).sent;
+        if (sent) await logActivity(b.id, "foto_spiel_erinnerung", mailLog(b, mail.subject, `QR-Aufsteller fürs Foto-Spiel noch nicht geöffnet – Event am ${dateDE(b.event_date)}.`));
+      }
+      if (sent || dryRun) mailedToday.add(b.id);
+      result.photoGameReminders.push({ booking: b.booking_code, sent });
     }
   }
 

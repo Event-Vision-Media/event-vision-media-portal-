@@ -27,6 +27,9 @@ import { galleryItems, galleryPublicUrl, galleryState, getGalleryForBooking } fr
 import { AdminNotesEditor } from "@/components/admin/AdminNotesEditor";
 import { AudioGuestbookAdminSection } from "@/components/admin/AudioGuestbookAdminSection";
 import { GuestbookGameAdminCard } from "@/components/admin/GuestbookGameAdminCard";
+import { PhotoGameAdminCard } from "@/components/admin/PhotoGameAdminCard";
+import { photoGameTitle } from "@/lib/photo-game";
+import { getPhotoGame, photoGameAccess, photoGameConfig } from "@/lib/photo-game-server";
 import { bookedExtraNamesFor, gameAccess, gameConfig, getGame } from "@/lib/guestbook-game-server";
 import { gameTitle } from "@/lib/guestbook-game";
 import { Card } from "@/components/ui/Card";
@@ -222,6 +225,11 @@ export default async function AdminBookingDetailPage(props: {
   const guestbookGame = hasAudioGuestbook ? await getGame(booking.id) : null;
   const guestbookGameAccess = hasAudioGuestbook ? gameAccess(booking, await bookedExtraNamesFor(booking.id), guestbookGame) : null;
   const audioRecordings = (audioRecordingsData ?? []) as AudioGuestbookRecording[];
+  // Foto-Spiel (Glücksrad) – nur bei Fotobox/Fotospiegel
+  const photoDevices = bookingDevices(booking);
+  const hasPhotoBooth = photoDevices.has("fotobox") || photoDevices.has("spiegel");
+  const photoGame = hasPhotoBooth ? await getPhotoGame(booking.id).catch(() => null) : null;
+  const photoGameAcc = hasPhotoBooth ? photoGameAccess(booking, await bookedExtraNamesFor(booking.id), photoGame) : null;
 
   let audioGreetingPlayUrl: string | null = null;
   const audioRecordingPlayUrlByPath = new Map<string, string>();
@@ -604,6 +612,17 @@ export default async function AdminBookingDetailPage(props: {
                   <NewPersonalizedScreenProofForm bookingId={booking.id} />
                 </Card>
               </>
+            )}
+            {hasPhotoBooth && (
+              <PhotoGameAdminCard
+                bookingId={booking.id}
+                source={photoGameAcc?.extraBooked ? "extra" : photoGameAcc?.adminEnabled ? "admin" : null}
+                adminEnabled={Boolean(photoGame?.admin_enabled)}
+                title={photoGame ? photoGameTitle(photoGameConfig(photoGame)) : null}
+                gameHref={photoGame ? `/f/${photoGame.token}` : null}
+                spins={photoGame?.spins ?? 0}
+                customTasks={photoGame ? photoGameConfig(photoGame).customTasks.length : 0}
+              />
             )}
           </div>
         </section>

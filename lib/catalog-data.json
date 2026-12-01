@@ -434,7 +434,7 @@
     {
       "id": "spiel",
       "name": "Foto-Spiel",
-      "desc": "Kartenbox mit 52 kreativen Foto-Aufgaben für mehr Spaß vor der Kamera.",
+      "desc": "Glücksrad mit witzigen Foto-Aufgaben per QR-Code – passend zum Anlass, mit euren Namen und eigenen Aufgaben.",
       "price": 15,
       "from": false,
       "for": [

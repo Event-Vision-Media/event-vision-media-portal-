@@ -923,6 +923,34 @@ export function gameReminderMail(b: MailBooking, title: string) {
   };
 }
 
+/** Foto-Spiel (Glücksrad): Erinnerung, den QR-Aufsteller für die Fotobox auszudrucken. */
+export function photoGameReminderMail(b: MailBooking, title: string) {
+  const sie = isSie(b);
+  const url = portalUrl();
+  const intro = sie
+    ? `bald ist es so weit! Für Ihre Fotobox ist auch das <strong>Foto-Spiel</strong> dabei: Ihre Gäste scannen einen QR-Code, drehen am Glücksrad und bekommen eine witzige Foto-Aufgabe. Damit das klappt, drucken Sie bitte den <strong>QR-Aufsteller</strong> aus und stellen ihn neben die Fotobox.`
+    : `bald ist es so weit! Für deine Fotobox ist auch das <strong>Foto-Spiel</strong> dabei: Deine Gäste scannen einen QR-Code, drehen am Glücksrad und bekommen eine witzige Foto-Aufgabe. Damit das klappt, druck bitte den <strong>QR-Aufsteller</strong> aus und stell ihn neben die Fotobox.`;
+  const tips = sie
+    ? ["Im Kundenportal unter „Foto-Spiel“ → „QR-Code-Aufsteller drucken“ (Format A5).", `Ihre Gäste sehen als Überschrift: „${title}“ – Anlass, Namen und eigene Foto-Aufgaben können Sie dort noch anpassen.`, "Am schönsten auf festem Papier in einem A5-Bilderrahmen."]
+    : ["Im Kundenportal unter „Foto-Spiel“ → „QR-Code-Aufsteller drucken“ (Format A5).", `Deine Gäste sehen als Überschrift: „${title}“ – Anlass, Namen und eigene Foto-Aufgaben kannst du dort noch anpassen.`, "Am schönsten auf festem Papier in einem A5-Bilderrahmen."];
+  const help = sie
+    ? "Sie haben keinen Drucker? Antworten Sie einfach auf diese E-Mail – dann drucken wir ihn aus und bringen ihn mit der Fotobox mit."
+    : "Du hast keinen Drucker? Antworte einfach auf diese E-Mail – dann drucken wir ihn aus und bringen ihn mit der Fotobox mit.";
+  const button = url
+    ? `<p style="margin:22px 0;text-align:center"><a href="${esc(url)}/dashboard/foto-spiel" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#a87731;color:#ffffff;text-decoration:none;font-weight:600">QR-Aufsteller drucken</a></p>`
+    : "";
+  return {
+    subject: sie ? `Ihr QR-Aufsteller fürs Foto-Spiel – ${b.booking_code}` : `Dein QR-Aufsteller fürs Foto-Spiel – ${b.booking_code}`,
+    html: layout(
+      "Foto-Spiel",
+      `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${button}
+<div style="margin:18px 0;padding:14px 16px;border-radius:12px;background:#f7f3ec;line-height:1.6;font-size:14px">${tips.map((t) => `✓ ${esc(t)}`).join("<br>")}</div>${codeBox(b)}
+<p style="line-height:1.6">${esc(help)}</p>`
+    ),
+    text: `${greeting(b)},\n\n${stripTags(intro)}\n\n${url ? `${url}/dashboard/foto-spiel\n\n` : ""}${tips.map((t) => `- ${t}`).join("\n")}\n\nZugangscode: ${loginCode(b)}\n\n${help}\n\n${BRAND}`,
+  };
+}
+
 /** Restbetrag per Überweisung – Erinnerung ca. 3 Tage vor Fälligkeit. */
 export function restTransferReminderMail(b: MailBooking, amount: number, dueDate: string, bank: MailBank | null) {
   const sie = isSie(b);
