@@ -21,9 +21,11 @@ const TH = 500;
 const OW = 800; // Ausgabe-Auflösung des Gemäldes
 const OH = 1000;
 const PAPER = "#fbf7ef";
+/** Höchstlänge des Spruchs – passt so immer gut lesbar in die Blase (max. 3 Zeilen) */
+const BUBBLE_MAX = 40;
 const INK = "#1d1517";
 
-type Pt = [number, number];
+export type Pt = [number, number];
 type Stroke = Pt[];
 
 // ---------- Linien → Striche ----------
@@ -143,26 +145,26 @@ function order(strokes: Stroke[]): Stroke[] {
 }
 
 /** Eingebaute Beispielzeichnung (Karikatur-Look), um die Animation ohne KI zu testen */
-function makeDemo(): string {
+export function makeDemo(v: { hair?: string; shirt?: string; skin?: string; eyes?: string } = {}): string {
   const c = document.createElement("canvas");
   c.width = OW; c.height = OH;
   const x = c.getContext("2d")!;
   x.fillStyle = "#fff"; x.fillRect(0, 0, OW, OH);
   const shape = (fill: string, path: () => void) => { x.beginPath(); path(); x.fillStyle = fill; x.fill(); x.lineWidth = 9; x.strokeStyle = "#111"; x.lineJoin = "round"; x.stroke(); };
   // Körper
-  shape("#2f6fb3", () => { x.moveTo(250, 1000); x.quadraticCurveTo(260, 760, 400, 740); x.quadraticCurveTo(540, 760, 550, 1000); });
+  shape(v.shirt ?? "#2f6fb3", () => { x.moveTo(250, 1000); x.quadraticCurveTo(260, 760, 400, 740); x.quadraticCurveTo(540, 760, 550, 1000); });
   shape("#f4d9c2", () => { x.moveTo(360, 700); x.lineTo(360, 770); x.quadraticCurveTo(400, 800, 440, 770); x.lineTo(440, 700); });
   // Ohren
   shape("#f2cfb4", () => x.ellipse(205, 450, 38, 60, -0.2, 0, Math.PI * 2));
   shape("#f2cfb4", () => x.ellipse(595, 450, 38, 60, 0.2, 0, Math.PI * 2));
   // Kopf (groß, Karikatur)
-  shape("#f6dcc6", () => x.ellipse(400, 430, 200, 270, 0, 0, Math.PI * 2));
+  shape(v.skin ?? "#f6dcc6", () => x.ellipse(400, 430, 200, 270, 0, 0, Math.PI * 2));
   // Haare
-  shape("#6b4423", () => { x.moveTo(205, 380); x.bezierCurveTo(180, 160, 330, 110, 420, 150); x.bezierCurveTo(520, 110, 640, 200, 598, 390); x.bezierCurveTo(560, 270, 470, 250, 400, 280); x.bezierCurveTo(320, 250, 250, 290, 205, 380); });
+  shape(v.hair ?? "#6b4423", () => { x.moveTo(205, 380); x.bezierCurveTo(180, 160, 330, 110, 420, 150); x.bezierCurveTo(520, 110, 640, 200, 598, 390); x.bezierCurveTo(560, 270, 470, 250, 400, 280); x.bezierCurveTo(320, 250, 250, 290, 205, 380); });
   // Augen
   for (const ex of [325, 475]) {
     shape("#fff", () => x.ellipse(ex, 420, 46, 34, 0, 0, Math.PI * 2));
-    shape("#3b7a57", () => x.arc(ex + 4, 424, 17, 0, Math.PI * 2));
+    shape(v.eyes ?? "#3b7a57", () => x.arc(ex + 4, 424, 17, 0, Math.PI * 2));
     x.beginPath(); x.moveTo(ex - 50, 365); x.quadraticCurveTo(ex, 340, ex + 48, 362); x.lineWidth = 10; x.stroke();
   }
   // Nase
@@ -176,7 +178,7 @@ function makeDemo(): string {
 }
 
 /** Chaikin-Glättung: Ecken abrunden, damit Linien wie mit der Hand gezogen wirken */
-function smooth(s: Pt[], it: number): Pt[] {
+export function smooth(s: Pt[], it: number): Pt[] {
   let p = s;
   for (let k = 0; k < it; k++) {
     if (p.length < 3) break;
@@ -192,7 +194,7 @@ function smooth(s: Pt[], it: number): Pt[] {
 }
 
 /** Edler Fineliner: Spitze am Punkt (x, y), Schaft nach rechts oben. lift 0 = auf dem Papier, 1 = angehoben */
-function drawPen(ctx: CanvasRenderingContext2D, x: number, y: number, lift: number, tilt: number) {
+export function drawPen(ctx: CanvasRenderingContext2D, x: number, y: number, lift: number, tilt: number) {
   ctx.save();
   ctx.translate(x - lift * 5, y - lift * 12);
   ctx.rotate(tilt);
@@ -827,7 +829,8 @@ export function CaricatureLab() {
   return (
     <div style={{ maxWidth: 560, margin: "0 auto", padding: "max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left))", color: "#f3ebe0", fontFamily: "var(--vb-font-ui), system-ui, sans-serif" }}>
       <p style={{ margin: 0, fontSize: 11, letterSpacing: ".2em", textTransform: "uppercase", color: "#d9b26a", fontWeight: 700 }}>Labor · nur für dich sichtbar</p>
-      <h1 style={{ margin: "6px 0 14px", fontSize: 26, fontWeight: 800 }}>Live-Karikatur</h1>
+      <h1 style={{ margin: "6px 0 4px", fontSize: 26, fontWeight: 800 }}>Live-Karikatur</h1>
+      <a href="/admin/labor/atelier" style={{ display: "inline-block", margin: "0 0 14px", fontSize: 14, color: "#d9b26a" }}>→ Startbildschirm fürs Gemälde ansehen</a>
 
       <div
         style={
@@ -863,8 +866,8 @@ export function CaricatureLab() {
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} style={field} />
         </label>
         <label style={{ display: "block" }}>
-          <span style={lbl}>Spruch in der Sprechblase (leer = keine Blase)</span>
-          <input value={message} onChange={(e) => setMessage(e.target.value)} maxLength={60} placeholder="z. B. Congrats Anna & Tom!" style={field} />
+          <span style={lbl}>Spruch in der Sprechblase (leer = keine Blase) · {message.length}/{BUBBLE_MAX}</span>
+          <input value={message} onChange={(e) => setMessage(e.target.value.slice(0, BUBBLE_MAX))} maxLength={BUBBLE_MAX} placeholder="z. B. Congrats Anna & Tom!" style={field} />
         </label>
         <label style={{ ...btnMain, opacity: busy ? 0.5 : 1, pointerEvents: busy ? "none" : "auto" }}>
           {skipAi ? "Fertige Zeichnung auswählen" : "📸 Selfie machen / Foto wählen"}
