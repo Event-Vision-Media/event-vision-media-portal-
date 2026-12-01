@@ -174,6 +174,71 @@ function makeDemo(): string {
   return c.toDataURL("image/png");
 }
 
+/** Chaikin-Glättung: Ecken abrunden, damit Linien wie mit der Hand gezogen wirken */
+function smooth(s: Pt[], it: number): Pt[] {
+  let p = s;
+  for (let k = 0; k < it; k++) {
+    if (p.length < 3) break;
+    const q: Pt[] = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) {
+      const [x0, y0] = p[i], [x1, y1] = p[i + 1];
+      q.push([0.75 * x0 + 0.25 * x1, 0.75 * y0 + 0.25 * y1], [0.25 * x0 + 0.75 * x1, 0.25 * y0 + 0.75 * y1]);
+    }
+    q.push(p[p.length - 1]);
+    p = q;
+  }
+  return p;
+}
+
+/** Edler Fineliner: Spitze am Punkt (x, y), Schaft nach rechts oben. lift 0 = auf dem Papier, 1 = angehoben */
+function drawPen(ctx: CanvasRenderingContext2D, x: number, y: number, lift: number, tilt: number) {
+  ctx.save();
+  ctx.translate(x - lift * 5, y - lift * 12);
+  ctx.rotate(tilt);
+  const k = 1 + lift * 0.05;
+  ctx.scale(k, k);
+  const lin = (y0: number, y1: number, stops: [number, string][]) => {
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    for (const [o, c] of stops) g.addColorStop(o, c);
+    return g;
+  };
+  // Schatten des ganzen Stifts aufs Papier (größer und weicher, wenn angehoben)
+  ctx.save();
+  ctx.shadowColor = `rgba(45,25,20,${0.32 - lift * 0.12})`;
+  ctx.shadowBlur = 10 + lift * 16;
+  ctx.shadowOffsetX = 8 + lift * 26;
+  ctx.shadowOffsetY = 14 + lift * 40;
+  ctx.fillStyle = "#000";
+  ctx.beginPath(); ctx.moveTo(10, -3); ctx.lineTo(36, -9); ctx.lineTo(330, -11); ctx.arcTo(342, -11, 342, 0, 11); ctx.arcTo(342, 11, 330, 11, 11); ctx.lineTo(36, 9); ctx.lineTo(10, 3); ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  // Mine
+  ctx.fillStyle = "#121012";
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(11, -2.4); ctx.lineTo(11, 2.4); ctx.closePath(); ctx.fill();
+  // Metallkonus
+  ctx.fillStyle = lin(-9, 9, [[0, "#5d5d62"], [0.35, "#f2f2f4"], [0.6, "#a9a9ae"], [1, "#4a4a4f"]]);
+  ctx.beginPath(); ctx.moveTo(10, -2.8); ctx.lineTo(36, -9); ctx.lineTo(36, 9); ctx.lineTo(10, 2.8); ctx.closePath(); ctx.fill();
+  // Griffzone mit Rillen
+  ctx.fillStyle = lin(-10, 10, [[0, "#050505"], [0.3, "#3b3b3e"], [0.55, "#151516"], [1, "#030303"]]);
+  ctx.fillRect(36, -10, 66, 20);
+  ctx.strokeStyle = "rgba(255,255,255,0.07)"; ctx.lineWidth = 1.4;
+  for (let rx = 42; rx < 100; rx += 6) { ctx.beginPath(); ctx.moveTo(rx, -9); ctx.lineTo(rx, 9); ctx.stroke(); }
+  // Goldring
+  ctx.fillStyle = lin(-11, 11, [[0, "#7a5418"], [0.3, "#ffe7a3"], [0.55, "#c8922f"], [1, "#6b4612"]]);
+  ctx.fillRect(102, -11, 9, 22);
+  // Schaft: Bordeaux-Lack
+  ctx.fillStyle = lin(-11, 11, [[0, "#22060d"], [0.25, "#9a2f47"], [0.45, "#5e1426"], [1, "#1a0409"]]);
+  ctx.beginPath(); ctx.moveTo(111, -11); ctx.lineTo(330, -11); ctx.arcTo(342, -11, 342, 0, 11); ctx.arcTo(342, 11, 330, 11, 11); ctx.lineTo(111, 11); ctx.closePath(); ctx.fill();
+  // Glanzlicht
+  ctx.fillStyle = "rgba(255,255,255,0.38)";
+  ctx.fillRect(116, -6.5, 214, 2.2);
+  // Clip
+  ctx.fillStyle = lin(-16, -10, [[0, "#ffe7a3"], [1, "#9c6d1f"]]);
+  ctx.fillRect(250, -15, 82, 4.5);
+  ctx.beginPath(); ctx.arc(252, -12.8, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 // ---------- Komponente ----------
 export function CaricatureLab() {
   const [style, setStyle] = useState("charmant");
@@ -184,6 +249,7 @@ export function CaricatureLab() {
   const [seconds, setSeconds] = useState(25);
   const [threshold, setThreshold] = useState(80);
   const [frame, setFrame] = useState(true);
+  const [sound, setSound] = useState(true);
   const [stats, setStats] = useState<string | null>(null);
   const [kiSec, setKiSec] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -205,7 +271,7 @@ export function CaricatureLab() {
     x.putImageData(d, 0, 0);
     paperRef.current = c;
     drawIdle();
-    return () => cancelAnimationFrame(rafRef.current);
+    return () => { cancelAnimationFrame(rafRef.current); stopScratch(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -288,6 +354,7 @@ export function CaricatureLab() {
   }
 
   async function playDemo() {
+    unlockAudio();
     setMsg(null);
     setStats("Beispielzeichnung (ohne KI)");
     const img = await new Promise<HTMLImageElement>((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = makeDemo(); });
@@ -295,85 +362,171 @@ export function CaricatureLab() {
     play();
   }
 
+  // ---- Zeichengeräusch (gefiltertes Rauschen, Lautstärke folgt der Stiftgeschwindigkeit) ----
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const scratchRef = useRef<{ src: AudioBufferSourceNode; gain: GainNode } | null>(null);
+  function unlockAudio() {
+    try {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      audioCtxRef.current = audioCtxRef.current || new AC();
+      if (audioCtxRef.current.state === "suspended") audioCtxRef.current.resume();
+    } catch {
+      audioCtxRef.current = null;
+    }
+  }
+  function startScratch() {
+    const a = audioCtxRef.current;
+    if (!a || !sound) return;
+    try {
+      const len = a.sampleRate * 2, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) { last = 0.6 * last + 0.4 * (Math.random() * 2 - 1); d[i] = last * (0.7 + 0.3 * Math.random()); }
+      const src = a.createBufferSource(); src.buffer = buf; src.loop = true;
+      const bp = a.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 3200; bp.Q.value = 0.8;
+      const gain = a.createGain(); gain.gain.value = 0;
+      src.connect(bp).connect(gain).connect(a.destination); src.start();
+      scratchRef.current = { src, gain };
+    } catch {
+      scratchRef.current = null;
+    }
+  }
+  function setScratch(v: number) {
+    const s = scratchRef.current, a = audioCtxRef.current;
+    if (s && a) s.gain.gain.setTargetAtTime(v, a.currentTime, 0.04);
+  }
+  function stopScratch() {
+    try { scratchRef.current?.src.stop(); } catch {}
+    scratchRef.current = null;
+  }
+
   function play() {
     const img = imgRef.current, canvas = canvasRef.current, paper = paperRef.current;
     if (!img || !canvas || !paper) return;
     cancelAnimationFrame(rafRef.current);
+    stopScratch();
     setPhase("zerlegen");
-    // kurz Luft holen, damit „Zerlege …“ sichtbar wird
     setTimeout(() => {
       const t0 = performance.now();
-      const strokes = order(trace(thin(inkMask(img, threshold))));
-      const tTrace = Math.round(performance.now() - t0);
       const sx = OW / TW, sy = OH / TH;
-      // Länge je Strich (+ kleine „Stift absetzen“-Pause)
-      const lens = strokes.map((s) => {
-        let L = 0;
-        for (let k = 1; k < s.length; k++) L += Math.hypot(s[k][0] - s[k - 1][0], s[k][1] - s[k - 1][1]);
-        return L + 6;
+      // Striche in Ausgabe-Koordinaten, geglättet: aus Pixel-Treppen werden weiche Kurven
+      const strokes = order(trace(thin(inkMask(img, threshold)))).map((s) => smooth(s.map(([x, y]) => [x * sx, y * sy] as Pt), 2));
+      const tTrace = Math.round(performance.now() - t0);
+      setStats((prev) => `${prev ? prev.split(" · ")[0] + " · " : ""}${strokes.length} Striche · Zerlegen ${tTrace} ms`);
+
+      // Zeitplan: je Strich erst „hinfahren“ (Stift in der Luft), dann zeichnen – lange Linien zügig, Details langsamer
+      type Seg = { s: Pt[]; cum: number[]; len: number; from: Pt; t0: number; tMove: number; tDraw: number; w: number; k: number };
+      let cursor: Pt = [OW * 1.05, OH * 0.9];
+      let acc = 0;
+      const segs: Seg[] = strokes.map((s) => {
+        const cum = [0];
+        for (let k = 1; k < s.length; k++) cum.push(cum[k - 1] + Math.hypot(s[k][0] - s[k - 1][0], s[k][1] - s[k - 1][1]));
+        const len = cum[cum.length - 1] || 1;
+        const dist = Math.hypot(s[0][0] - cursor[0], s[0][1] - cursor[1]);
+        const tMove = 70 + Math.min(380, dist * 0.7);
+        const speed = 0.45 + 0.9 * Math.min(1, len / 600);
+        const seg: Seg = { s, cum, len, from: cursor, t0: acc, tMove, tDraw: 50 + len / speed, w: 2.3 + Math.min(1.7, len / 380), k: 1 };
+        acc += tMove + seg.tDraw;
+        cursor = s[s.length - 1];
+        return seg;
       });
-      const total = lens.reduce((a, b) => a + b, 0) || 1;
-      setStats((prev) => `${prev ? prev + " · " : ""}${strokes.length} Striche · Zerlegen ${tTrace} ms`);
+      const drawMs = seconds * 1000;
+      const f = drawMs / (acc || 1);
+      for (const g of segs) { g.t0 *= f; g.tMove *= f; g.tDraw *= f; }
+      const exitMs = 700, colorMs = 4200, signMs = 1900;
+      const tColor = drawMs + exitMs * 0.4;
+      const tSign = tColor + colorMs;
+      const tEnd = tSign + signMs + 300;
+
       setPhase("zeichnen");
+      startScratch();
 
       const ctx = canvas.getContext("2d")!;
-      const lines = document.createElement("canvas");
-      lines.width = OW; lines.height = OH;
-      const lx = lines.getContext("2d")!;
-      lx.lineCap = "round"; lx.lineJoin = "round"; lx.strokeStyle = INK; lx.lineWidth = 3.2;
-      const color = document.createElement("canvas");
-      color.width = OW; color.height = OH;
+      const mk = () => { const c = document.createElement("canvas"); c.width = OW; c.height = OH; return c; };
+      const lines = mk(), lx = lines.getContext("2d")!;
+      lx.lineCap = "round"; lx.lineJoin = "round"; lx.strokeStyle = INK;
+      const color = mk();
       color.getContext("2d")!.drawImage(img, 0, 0, OW, OH);
-      const mask = document.createElement("canvas");
-      mask.width = OW; mask.height = OH;
-      const mx = mask.getContext("2d")!;
-      const tmp = document.createElement("canvas");
-      tmp.width = OW; tmp.height = OH;
-      const tx = tmp.getContext("2d")!;
+      const mask = mk(), mx = mask.getContext("2d")!;
+      const tmp = mk(), tx = tmp.getContext("2d")!;
 
-      const drawMs = seconds * 1000, colorMs = 3800, signMs = 1600;
-      let si = 0, pi = 1, done = 0; // Stand des Zeichnens
-      let tip: Pt | null = null;
-      const blobs: { x: number; y: number; r: number; t: number }[] = [];
-      for (let k = 0; k < 70; k++) blobs.push({ x: Math.random() * OW, y: OH * 0.08 + Math.random() * OH * 0.84, r: 90 + Math.random() * 160, t: Math.random() * 0.75 });
+      // Pinselbahnen für die Farbe: von oben nach unten, jede Bahn von links nach rechts
+      const bands = Array.from({ length: 13 }, (_, i) => ({
+        y: OH * (0.03 + i * 0.077), amp: 10 + Math.random() * 16, ph: Math.random() * 6, start: i * 0.05, dur: 0.42, last: -60,
+      }));
+      const pressure = (u: number) => 0.32 + 0.68 * Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, u))), 0.55);
+      const ease = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+      const pointAt = (g: Seg, L: number): Pt => {
+        let k = 1;
+        while (k < g.cum.length - 1 && g.cum[k] < L) k++;
+        const a = g.s[k - 1], b = g.s[k], span = g.cum[k] - g.cum[k - 1] || 1, u = Math.max(0, Math.min(1, (L - g.cum[k - 1]) / span));
+        return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+      };
+
+      let segIdx = 0;
+      let lastPen: Pt = cursor;
       const start = performance.now();
 
       const frameFn = (now: number) => {
         const t = now - start;
-        // 1) Linien bis zum aktuellen Fortschritt ziehen
-        const target = Math.min(1, t / drawMs) * total;
-        lx.beginPath();
-        while (si < strokes.length && done < target) {
-          const s = strokes[si];
-          if (pi === 1) lx.moveTo(s[0][0] * sx, s[0][1] * sy);
-          else lx.moveTo(s[pi - 1][0] * sx, s[pi - 1][1] * sy);
-          while (pi < s.length && done < target) {
-            lx.lineTo(s[pi][0] * sx, s[pi][1] * sy);
-            done += Math.hypot(s[pi][0] - s[pi - 1][0], s[pi][1] - s[pi - 1][1]);
-            tip = [s[pi][0] * sx, s[pi][1] * sy];
-            pi++;
-          }
-          if (pi >= s.length) { done += 6; si++; pi = 1; }
-        }
-        lx.stroke();
 
-        // 2) Bild zusammensetzen: Papier → Farbe (maskiert) → Linien
-        ctx.globalCompositeOperation = "source-over";
-        ctx.globalAlpha = 1;
-        ctx.drawImage(paper, 0, 0);
-        const ct = (t - drawMs) / colorMs;
-        if (ct > 0) {
-          mx.globalCompositeOperation = "source-over";
-          for (const b of blobs) {
-            const k = Math.max(0, Math.min(1, (ct - b.t) / 0.35));
-            if (k <= 0) continue;
-            const g = mx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r * k);
-            g.addColorStop(0, "rgba(0,0,0,0.16)");
-            g.addColorStop(1, "rgba(0,0,0,0)");
-            mx.fillStyle = g;
-            mx.beginPath(); mx.arc(b.x, b.y, b.r * k, 0, Math.PI * 2); mx.fill();
+        // 1) Linien: alle Striche bis „jetzt“ weiterziehen (mit Druck: dünn – kräftig – dünn)
+        let pen: Pt = [OW * 1.05, OH * 0.9], lift = 1;
+        while (segIdx < segs.length) {
+          const g = segs[segIdx];
+          if (t < g.t0) break;
+          const tIn = t - g.t0;
+          if (tIn < g.tMove) {
+            const u = ease(tIn / g.tMove);
+            pen = [g.from[0] + (g.s[0][0] - g.from[0]) * u, g.from[1] + (g.s[0][1] - g.from[1]) * u];
+            lift = Math.sin(Math.PI * Math.min(1, tIn / g.tMove));
+            break;
           }
-          if (ct >= 1) { mx.fillStyle = "#000"; mx.globalAlpha = Math.min(1, (ct - 1) * 3); mx.fillRect(0, 0, OW, OH); mx.globalAlpha = 1; }
+          const target = ease((tIn - g.tMove) / g.tDraw) * g.len;
+          while (g.k < g.s.length && g.cum[g.k] <= target) {
+            const a = g.s[g.k - 1], b = g.s[g.k];
+            lx.lineWidth = g.w * pressure(g.cum[g.k] / g.len);
+            lx.beginPath(); lx.moveTo(a[0], a[1]); lx.lineTo(b[0], b[1]); lx.stroke();
+            g.k++;
+          }
+          if (tIn - g.tMove < g.tDraw) { pen = pointAt(g, target); lift = 0; break; }
+          segIdx++;
+        }
+        if (t >= drawMs) {
+          // Stift verlässt das Bild
+          const u = ease((t - drawMs) / exitMs);
+          pen = [lastPen[0] + (OW * 1.15 - lastPen[0]) * u, lastPen[1] + (OH * 1.1 - lastPen[1]) * u];
+          lift = 1;
+        }
+        const v = Math.hypot(pen[0] - lastPen[0], pen[1] - lastPen[1]);
+        if (t < drawMs) lastPen = pen;
+        setScratch(lift < 0.05 && t < drawMs ? Math.min(0.16, v * 0.02) * (0.8 + Math.random() * 0.4) : 0);
+
+        // 2) Farbe in Pinselzügen
+        const ct = (t - tColor) / colorMs;
+        if (ct > 0) {
+          for (const b of bands) {
+            const u = (ct - b.start) / b.dur;
+            if (u <= 0) continue;
+            const head = -60 + (OW + 120) * ease(Math.min(1, u));
+            for (let x = b.last; x <= head; x += 16) {
+              const y = b.y + Math.sin(x / 90 + b.ph) * b.amp + (Math.random() - 0.5) * 14;
+              const r = 70 + Math.random() * 26;
+              const gr = mx.createRadialGradient(x, y, 0, x, y, r);
+              gr.addColorStop(0, "rgba(0,0,0,0.5)");
+              gr.addColorStop(0.7, "rgba(0,0,0,0.25)");
+              gr.addColorStop(1, "rgba(0,0,0,0)");
+              mx.fillStyle = gr;
+              mx.beginPath(); mx.arc(x, y, r, 0, Math.PI * 2); mx.fill();
+            }
+            b.last = Math.max(b.last, head);
+          }
+          if (ct >= 1) { mx.globalAlpha = Math.min(1, (ct - 1) * 4); mx.fillStyle = "#000"; mx.fillRect(0, 0, OW, OH); mx.globalAlpha = 1; }
+        }
+
+        // 3) Zusammensetzen: Papier → Farbe (maskiert) → Linien
+        ctx.globalCompositeOperation = "source-over";
+        ctx.drawImage(paper, 0, 0);
+        if (ct > 0) {
           tx.globalCompositeOperation = "source-over";
           tx.clearRect(0, 0, OW, OH);
           tx.drawImage(color, 0, 0);
@@ -386,39 +539,38 @@ export function CaricatureLab() {
         ctx.drawImage(lines, 0, 0);
         ctx.globalCompositeOperation = "source-over";
 
-        // 3) Stift an der Spitze, solange gezeichnet wird
-        if (t < drawMs && tip) {
-          const [px, py] = tip;
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(-0.6);
-          ctx.fillStyle = "rgba(0,0,0,.18)";
-          ctx.fillRect(4, -2, 120, 16);
-          ctx.fillStyle = "#e3b04b"; ctx.fillRect(18, -8, 96, 16);
-          ctx.fillStyle = "#2b2b2b"; ctx.fillRect(110, -8, 14, 16);
-          ctx.fillStyle = "#f1d7ae"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(18, -8); ctx.lineTo(18, 8); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(6, -3); ctx.lineTo(6, 3); ctx.closePath(); ctx.fill();
-          ctx.restore();
-        }
-
-        // 4) Signatur
-        const st = (t - drawMs - colorMs) / signMs;
+        // 4) Signatur mit Schwung
+        const st = (t - tSign) / signMs;
         if (st > 0 && name.trim()) {
+          const label = `${name.trim()} · ${new Date().getFullYear()}`;
           ctx.save();
-          ctx.beginPath();
-          ctx.rect(OW * 0.45, OH * 0.86, OW * 0.55 * Math.min(1, st), OH * 0.14);
-          ctx.clip();
-          ctx.translate(OW * 0.93, OH * 0.95);
-          ctx.rotate(-0.06);
-          ctx.fillStyle = "#3a2a2e";
-          ctx.font = `600 54px ${handFont()}`;
-          ctx.textAlign = "right";
-          ctx.fillText(`${name.trim()} · ${new Date().getFullYear()}`, 0, 0);
+          ctx.font = `600 56px ${handFont()}`;
+          const tw = ctx.measureText(label).width;
+          const rx = OW * 0.92, ry = OH * 0.945;
+          ctx.translate(rx, ry); ctx.rotate(-0.06);
+          ctx.save();
+          ctx.beginPath(); ctx.rect(-tw - 10, -60, (tw + 20) * Math.min(1, st / 0.75), 80); ctx.clip();
+          ctx.fillStyle = "#3a2a2e"; ctx.textAlign = "right"; ctx.fillText(label, 0, 0);
+          ctx.restore();
+          const su = Math.max(0, Math.min(1, (st - 0.7) / 0.3));
+          if (su > 0) {
+            ctx.strokeStyle = "#3a2a2e"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+            ctx.beginPath();
+            const steps = Math.ceil(40 * su);
+            for (let i = 0; i <= steps; i++) {
+              const q = i / 40, x = -tw * 0.95 + tw * 1.05 * q, y = 16 + Math.sin(q * Math.PI) * -6 + q * 4;
+              if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
           ctx.restore();
         }
 
-        if (t < drawMs + colorMs + signMs + 200) rafRef.current = requestAnimationFrame(frameFn);
-        else setPhase("fertig");
+        // 5) Stift obendrauf
+        if (t < drawMs + exitMs) drawPen(ctx, pen[0], pen[1], lift, -0.62 + Math.sin(t / 420) * 0.04);
+
+        if (t < tEnd) rafRef.current = requestAnimationFrame(frameFn);
+        else { stopScratch(); setPhase("fertig"); }
       };
       rafRef.current = requestAnimationFrame(frameFn);
     }, 60);
@@ -464,7 +616,7 @@ export function CaricatureLab() {
           <span style={lbl}>Name für die Signatur</span>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} style={field} />
         </label>
-        <label style={{ ...btnMain, opacity: busy ? 0.5 : 1, pointerEvents: busy ? "none" : "auto" }}>
+        <label onPointerDown={unlockAudio} style={{ ...btnMain, opacity: busy ? 0.5 : 1, pointerEvents: busy ? "none" : "auto" }}>
           {skipAi ? "Fertige Zeichnung auswählen" : "📸 Selfie machen / Foto wählen"}
           <input type="file" accept="image/*" capture="user" onChange={onFile} style={{ display: "none" }} />
         </label>
@@ -472,7 +624,7 @@ export function CaricatureLab() {
           ✏️ Demo ansehen (ohne Foto, kostenlos)
         </button>
         {(phase === "fertig" || phase === "zeichnen") && imgRef.current && (
-          <button type="button" onClick={play} disabled={phase === "zeichnen"} style={{ ...btnGhost, opacity: phase === "zeichnen" ? 0.5 : 1 }}>
+          <button type="button" onClick={() => { unlockAudio(); play(); }} disabled={phase === "zeichnen"} style={{ ...btnGhost, opacity: phase === "zeichnen" ? 0.5 : 1 }}>
             ↻ Nochmal zeichnen (ohne neue KI)
           </button>
         )}
@@ -490,6 +642,9 @@ export function CaricatureLab() {
             </label>
             <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
               <input type="checkbox" checked={frame} onChange={(e) => setFrame(e.target.checked)} /> Goldrahmen anzeigen
+            </label>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+              <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Zeichengeräusch des Stifts
             </label>
             <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 14 }}>
               <input type="checkbox" checked={skipAi} onChange={(e) => setSkipAi(e.target.checked)} style={{ marginTop: 3 }} />
