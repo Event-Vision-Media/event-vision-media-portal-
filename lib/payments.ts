@@ -14,6 +14,9 @@ export interface PaymentSummary {
   pickupOnly: boolean;
   depositPaid: boolean;
   restPaid: boolean;
+  /** Eingangsdatum (ISO) der Anzahlung bzw. des Rest-/Gesamtbetrags */
+  depositPaidAt: string | null;
+  restPaidAt: string | null;
   /** Fälligkeit der Restzahlung per Überweisung (YYYY-MM-DD), 14 Tage vor dem Event (ältere Verträge: 7). */
   restDueDate: string;
   restDueDays: number;
@@ -79,6 +82,8 @@ export async function getPaymentSummary(booking: Booking): Promise<PaymentSummar
     // Ohne Anzahlung (Gesamtpreis bis NO_DEPOSIT_UP_TO) gibt es nichts anzuzahlen
     depositPaid: Boolean(booking.deposit_paid_at) || deposit === 0,
     restPaid: Boolean(booking.rest_paid_at) && !followUp,
+    depositPaidAt: booking.deposit_paid_at ?? null,
+    restPaidAt: booking.rest_paid_at ?? null,
     restDueDate: shortNotice ? shortNoticeLastDay(booking.event_date) : afterEvent != null ? afterEventDueDate(booking.event_date, booking.event_days, afterEvent) : minusDays(booking.event_date, restDueDays),
     restDueDays,
     shortNotice,
