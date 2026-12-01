@@ -12,6 +12,7 @@ const KEEP =
   "The caricature must stay instantly recognizable as the same person(s): same face shape, eyes, eyebrows, nose, mouth, smile, hairstyle and hair color, beard, glasses, skin tone, age and clothing colors. Keep the same number of people. Remove any phone or object held in a hand. ";
 
 const LINES =
+  "Keep the upper left and upper right corners of the image empty (plain white paper). " +
   "Drawing technique: confident, clean, continuous black ink outlines of even thickness (like a felt-tip pen), every shape closed with a clear contour, " +
   "no hatching, no cross-hatching, no pencil shading, no gradients in the lines. Plain white paper background, nothing else in the background. " +
   "Do not add any text, letters, names, signatures, logos or watermarks.";
@@ -25,7 +26,8 @@ const LAB_STYLES = {
       "(smile, hair, eyes), never mean. " + KEEP +
       "Style: bold, clean, confident black ink outlines around every shape (face, hair, eyes, nose, mouth, ears, clothes), vibrant colors with soft airbrush shading and small white highlights. " +
       "Behind the person a loose, colorful paint splash (one warm color) with a few drips. The person is centered and fills about three quarters of the image height; " +
-      "everything else is plain white paper. Do not add any text, letters, speech bubbles, names, signatures, logos or watermarks.",
+      "everything else is plain white paper. Keep the upper left and upper right corners completely empty (plain white) – leave room there. " +
+      "Do not add any text, letters, speech bubbles, names, signatures, logos or watermarks.",
   },
   charmant: {
     label: "Charmante Karikatur",

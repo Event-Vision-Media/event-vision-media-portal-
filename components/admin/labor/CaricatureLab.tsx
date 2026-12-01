@@ -348,57 +348,100 @@ function findRegions(ink: Uint8Array, px: Uint8ClampedArray): Region[] {
 
 interface Bubble { cx: number; cy: number; rw: number; rh: number; tip: Pt; dir: number; lines: string[]; size: number; lh: number }
 
-/**
- * Sprechblase planen: Größe passend zum Text, Platz neben dem Kopf (dort, wo am wenigsten gezeichnet ist),
- * Zipfel zeigt zum Mund. head = Kopf-Rechteck in Ausgabe-Koordinaten.
- */
-function planBubble(ctx: CanvasRenderingContext2D, text: string, font: (px: number) => string, px: Uint8ClampedArray, head: { x0: number; y0: number; x1: number; y1: number }): Bubble {
-  let size = 56, lines: string[] = [], tw = 0, th = 0, rw = 0, rh = 0;
-  for (; size >= 28; size -= 2) {
-    ctx.font = font(size);
-    lines = wrapLines(ctx, text, 300, 3);
-    tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    th = lines.length * size * 0.98;
-    rw = (tw / 2) * 1.22 + 26;
-    rh = (th / 2) * 1.32 + 22;
-    if (rw <= 215 && rh <= 140) break;
-  }
-  const lh = size * 0.98;
-  const busyAt = (x: number, y: number) => {
-    const lx = Math.round(((x - IX) / IW) * TW), ly = Math.round(((y - IY) / IH) * TH);
-    if (lx < 0 || ly < 0 || lx >= TW || ly >= TH) return 0;
-    const i = (ly * TW + lx) * 4;
-    return 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] < 228 ? 1 : 0;
-  };
-  const clampX = (x: number) => Math.max(rw + 16, Math.min(OW - rw - 16, x));
-  const clampY = (y: number) => Math.max(rh + 14, Math.min(IY + IH * 0.62, y));
-  const headH = head.y1 - head.y0;
-  const cands = [
-    { cx: head.x1 + rw * 0.9, cy: head.y0 + headH * 0.12 },
-    { cx: head.x0 - rw * 0.9, cy: head.y0 + headH * 0.12 },
-    { cx: head.x1 + rw * 0.8, cy: head.y0 - rh * 0.3 },
-    { cx: head.x0 - rw * 0.8, cy: head.y0 - rh * 0.3 },
-  ].map((c) => ({ cx: clampX(c.cx), cy: clampY(c.cy) }));
-  let best = cands[0], bestScore = Infinity;
-  for (const c of cands) {
-    let busy = 0, n = 0;
-    for (let y = c.cy - rh; y <= c.cy + rh; y += 8) for (let x = c.cx - rw; x <= c.cx + rw; x += 8) {
-      if (((x - c.cx) / rw) ** 2 + ((y - c.cy) / rh) ** 2 > 1) continue;
-      n++; busy += busyAt(x, y);
+/** Summenbild für schnelle Rechteck-Abfragen */
+function integral(m: Uint8Array): Int32Array {
+  const I = new Int32Array((TW + 1) * (TH + 1));
+  for (let y = 0; y < TH; y++) {
+    let row = 0;
+    for (let x = 0; x < TW; x++) {
+      row += m[y * TW + x];
+      I[(y + 1) * (TW + 1) + x + 1] = I[y * (TW + 1) + x + 1] + row;
     }
-    const ox = Math.max(0, Math.min(c.cx + rw, head.x1) - Math.max(c.cx - rw, head.x0));
-    const oy = Math.max(0, Math.min(c.cy + rh, head.y1) - Math.max(c.cy - rh, head.y0));
-    const score = busy / (n || 1) + (ox * oy) / (rw * rh * 4) * 2.5;
-    if (score < bestScore) { bestScore = score; best = c; }
   }
-  // Zipfel Richtung Mund (Kopfseite, etwa auf Mundhöhe)
-  const target: Pt = [best.cx > (head.x0 + head.x1) / 2 ? head.x1 - (head.x1 - head.x0) * 0.12 : head.x0 + (head.x1 - head.x0) * 0.12, head.y0 + headH * 0.62];
-  const dir = Math.atan2((target[1] - best.cy) / rh, (target[0] - best.cx) / rw);
-  const edge: Pt = [best.cx + Math.cos(dir) * rw, best.cy + Math.sin(dir) * rh];
-  const dx = target[0] - edge[0], dy = target[1] - edge[1], dl = Math.hypot(dx, dy) || 1;
-  const reach = Math.min(70, Math.max(34, dl * 0.45));
-  const tip: Pt = [edge[0] + (dx / dl) * reach, edge[1] + (dy / dl) * reach];
-  return { cx: best.cx, cy: best.cy, rw, rh, tip, dir, lines, size, lh };
+  return I;
+}
+function rectSum(I: Int32Array, x0: number, y0: number, x1: number, y1: number): number {
+  x0 = Math.max(0, Math.min(TW, Math.floor(x0))); x1 = Math.max(0, Math.min(TW, Math.ceil(x1)));
+  y0 = Math.max(0, Math.min(TH, Math.floor(y0))); y1 = Math.max(0, Math.min(TH, Math.ceil(y1)));
+  if (x1 <= x0 || y1 <= y0) return 0;
+  const W = TW + 1;
+  return I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0];
+}
+
+/**
+ * Sprechblase planen: Gesichter (alle Hautflächen + Sicherheitsabstand) sind tabu. Gesucht wird über das ganze Bild
+ * der Platz, an dem die Blase am wenigsten verdeckt – lieber weiter oben und nah an einem Gesicht (kurzer Zipfel).
+ * Findet sich kein guter Platz, wird die Schrift kleiner; klappt es gar nicht → null (Spruch kommt dann unten hin).
+ */
+function planBubble(ctx: CanvasRenderingContext2D, text: string, font: (px: number) => string, px: Uint8ClampedArray, regions: (Region & { mask: HTMLCanvasElement })[]): Bubble | null {
+  // Belegt: alles, was nicht (fast) weiß ist
+  const busy = new Uint8Array(TW * TH);
+  for (let i = 0; i < TW * TH; i++) busy[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2] < 232 ? 1 : 0;
+  // Gesichter: Hautflächen (ohne Mini-Flächen) aus den Flächen-Masken
+  const fc = document.createElement("canvas");
+  fc.width = TW; fc.height = TH;
+  const fx = fc.getContext("2d", { willReadFrequently: true })!;
+  const faces = regions.filter((r) => r.kind === "haut" && r.area > 350);
+  for (const r of faces) fx.drawImage(r.mask, r.x0 - 3, r.y0 - 3);
+  const fd = fx.getImageData(0, 0, TW, TH).data;
+  const face = new Uint8Array(TW * TH);
+  for (let i = 0; i < TW * TH; i++) face[i] = fd[i * 4 + 3] > 0 ? 1 : 0;
+  const IB = integral(busy), IF = integral(face);
+  const toLow = (x: number, y: number): Pt => [((x - IX) / IW) * TW, ((y - IY) / IH) * TH];
+  const sx = TW / IW, sy = TH / IH;
+  const centers = faces.map((r) => toOut([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2]));
+  const boxes = faces.map((r) => ({ x0: toOut([r.x0, r.y0])[0], y0: toOut([r.x0, r.y0])[1], x1: toOut([r.x1, r.y1])[0], y1: toOut([r.x1, r.y1])[1] }));
+
+  for (let size = 54; size >= 30; size -= 4) {
+    ctx.font = font(size);
+    const lines = wrapLines(ctx, text, Math.max(180, size * 6), 3);
+    const tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    const th = lines.length * size * 0.98;
+    const rw = (tw / 2) * 1.22 + 26, rh = (th / 2) * 1.32 + 22;
+    let best: { cx: number; cy: number; score: number; faceHit: number; busy: number } | null = null;
+    for (let cy = rh + 14; cy <= IY + IH * 0.8 - rh; cy += 16) {
+      for (let cx = rw + 16; cx <= OW - rw - 16; cx += 16) {
+        // Rechteck etwas kleiner als die Ellipse (Ecken sind frei)
+        const [lx0, ly0] = toLow(cx - rw * 0.92, cy - rh * 0.92), [lx1, ly1] = toLow(cx + rw * 0.92, cy + rh * 0.92);
+        const area = Math.max(1, (lx1 - lx0) * (ly1 - ly0));
+        const m = 12; // Sicherheitsabstand zum Gesicht (Arbeits-Pixel)
+        const fHit = rectSum(IF, lx0 - m, ly0 - m, lx1 + m, ly1 + m);
+        const bFrac = rectSum(IB, lx0, ly0, lx1, ly1) / area;
+        const near = centers.length ? Math.min(...centers.map(([fx2, fy2]) => Math.hypot(fx2 - cx, fy2 - cy))) / OW : 0.3;
+        const score = fHit * 5 + bFrac * 3 + ((cy - IY) / IH) * 0.35 + near * 0.5;
+        if (!best || score < best.score) best = { cx, cy, score, faceHit: fHit, busy: bFrac };
+      }
+    }
+    void sx; void sy;
+    if (best && best.faceHit === 0 && best.busy < 0.12) {
+      // Zipfel: zum nächsten Gesicht, auf die zugewandte Seite in Mundhöhe
+      let target: Pt = [OW / 2, IY + IH * 0.4];
+      if (boxes.length) {
+        const fb = boxes.reduce((a, b) => (Math.hypot((a.x0 + a.x1) / 2 - best!.cx, (a.y0 + a.y1) / 2 - best!.cy) <= Math.hypot((b.x0 + b.x1) / 2 - best!.cx, (b.y0 + b.y1) / 2 - best!.cy) ? a : b));
+        const side = best.cx > (fb.x0 + fb.x1) / 2 ? fb.x1 - (fb.x1 - fb.x0) * 0.1 : fb.x0 + (fb.x1 - fb.x0) * 0.1;
+        target = [side, fb.y0 + (fb.y1 - fb.y0) * 0.62];
+      }
+      const dir = Math.atan2((target[1] - best.cy) / rh, (target[0] - best.cx) / rw);
+      const edge: Pt = [best.cx + Math.cos(dir) * rw, best.cy + Math.sin(dir) * rh];
+      const dx = target[0] - edge[0], dy = target[1] - edge[1], dl = Math.hypot(dx, dy) || 1;
+      const reach = Math.min(70, Math.max(30, dl * 0.4));
+      const tip: Pt = [edge[0] + (dx / dl) * reach, edge[1] + (dy / dl) * reach];
+      return { cx: best.cx, cy: best.cy, rw, rh, tip, dir, lines, size, lh: size * 0.98 };
+    }
+  }
+  return null;
+}
+
+/** Ersatz, wenn keine Blase passt: Spruch handschriftlich unten links (neben der Signatur) */
+function planCaption(ctx: CanvasRenderingContext2D, text: string, font: (px: number) => string) {
+  for (let size = 46; size >= 26; size -= 2) {
+    ctx.font = font(size);
+    const lines = wrapLines(ctx, `„${text}“`, OW * 0.5, 2);
+    if (lines.every((l) => ctx.measureText(l).width <= OW * 0.52) && lines.length * size * 1.02 <= OH - (IY + IH) - 14) {
+      return { lines, size, lh: size * 1.02, x: IX - 10, y: IY + IH + 14 + size * 0.75 };
+    }
+  }
+  return null;
 }
 
 /** Umriss als ein durchgehender Strich: Oval (leicht von Hand) → Zipfel → zurück */
@@ -564,18 +607,14 @@ export function CaricatureLab() {
       const regions = findRegions(ink, px) as (Region & { mask: HTMLCanvasElement })[];
       const figure = order(trace(thin(new Uint8Array(ink)))).map((s) => smooth(s.map(toOut), 2));
       const text = message.trim();
-      // Kopf = größte Hautfläche (sonst oberes Bilddrittel)
-      const skin = regions.filter((r) => r.kind === "haut").sort((a, b) => b.area - a.area)[0];
-      const head = skin
-        ? { x0: toOut([skin.x0, skin.y0])[0], y0: toOut([skin.x0, skin.y0])[1], x1: toOut([skin.x1, skin.y1])[0], y1: toOut([skin.x1, skin.y1])[1] }
-        : { x0: IX + IW * 0.3, y0: IY + IH * 0.1, x1: IX + IW * 0.7, y1: IY + IH * 0.5 };
       const bctx = canvas.getContext("2d")!;
       const bubFont = (n: number) => `600 ${n}px ${handFont()}`;
-      const bub = text ? planBubble(bctx, text, bubFont, px, head) : null;
+      const bub = text ? planBubble(bctx, text, bubFont, px, regions) : null;
+      const caption = text && !bub ? planCaption(bctx, text, bubFont) : null;
       const outline = bub ? bubbleOutline(bub) : null;
       const bubbleLines = outline ? [outline] : [];
       const tTrace = Math.round(performance.now() - t0);
-      setStats((prev) => `${prev ? prev.split(" · ")[0] + " · " : ""}${figure.length} Striche · ${regions.length} Flächen · ${tTrace} ms`);
+      setStats((prev) => `${prev ? prev.split(" · ")[0] + " · " : ""}${figure.length} Striche · ${regions.length} Flächen · ${tTrace} ms${bub ? " · Sprechblase" : caption ? " · Spruch unten (kein freier Platz)" : ""}`);
 
       // ---- Zeitplan Linien (Figur, dann Sprechblase) ----
       type Seg = { s: Pt[]; cum: number[]; len: number; from: Pt; t0: number; tMove: number; tDraw: number; w: number; k: number; bubble: boolean };
@@ -600,7 +639,7 @@ export function CaricatureLab() {
       const bubbleStart = segs.find((g) => g.bubble)?.t0 ?? Infinity;
 
       // ---- Zeitplan Text, Ausmalen, Signatur ----
-      const textMs = bub ? 1400 + text.length * 55 : 0;
+      const textMs = bub || caption ? 1400 + text.length * 55 : 0;
       const tText = drawMs;
       const tColor = tText + textMs + 200;
       const durs = regions.map((r) => {
@@ -700,7 +739,14 @@ export function CaricatureLab() {
         }
 
         // 2) Text in der Sprechblase (Stift schreibt mit)
-        const tu = bub ? (t - tText) / textMs : -1;
+        const tu = bub || caption ? (t - tText) / textMs : -1;
+        if (caption && tu > 0 && tu < 1) {
+          const n = caption.lines.length, li = Math.min(n - 1, Math.floor(tu * n)), lu = tu * n - li;
+          ctx.font = bubFont(caption.size);
+          const lw = ctx.measureText(caption.lines[li]).width;
+          pen = [caption.x + lw * lu, caption.y + li * caption.lh + caption.size * 0.2 + Math.sin(t / 45) * 4];
+          lift = 0;
+        }
         if (bub && tu > 0 && tu < 1) {
           const n = bub.lines.length, li = Math.min(n - 1, Math.floor(tu * n)), lu = tu * n - li;
           ctx.font = bubFont(bub.size);
@@ -788,6 +834,23 @@ export function CaricatureLab() {
             });
             ctx.restore();
           }
+        }
+
+        if (caption && tu > 0) {
+          ctx.save();
+          ctx.font = bubFont(caption.size);
+          ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+          caption.lines.forEach((ln, i) => {
+            const lu = Math.max(0, Math.min(1, tu * caption.lines.length - i));
+            if (lu <= 0) return;
+            const lw = ctx.measureText(ln).width, y = caption.y + i * caption.lh;
+            ctx.save();
+            ctx.beginPath(); ctx.rect(caption.x - 6, y - caption.size, (lw + 12) * lu, caption.size * 1.6); ctx.clip();
+            ctx.translate(caption.x, y); ctx.rotate(-0.02);
+            ctx.strokeText(ln, 0, 0); ctx.fillText(ln, 0, 0);
+            ctx.restore();
+          });
+          ctx.restore();
         }
 
         const st = (t - tSign) / signMs;
