@@ -16,7 +16,10 @@ export function OnlineGallerySection({
 }) {
   const unlockDate = getGalleryUnlockDate(eventDate);
   const isUnlocked = new Date() >= unlockDate;
-  const isReady = isUnlocked && Boolean(galleryUrl);
+  // Sobald der Galerie-Link eingetragen ist, ist er sichtbar – ab dem Eventtag (nicht erst nach der Wartezeit).
+  // Vorher bleibt er verborgen, falls schon vorab ein (noch leerer) Galerie-Ordner hinterlegt wurde.
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+  const isReady = Boolean(galleryUrl) && today >= eventDate.slice(0, 10);
 
   return (
     <Card className="overflow-hidden bg-gradient-to-br from-anthracite-900 to-anthracite-700 text-white">
