@@ -5,6 +5,7 @@ import { PRODUCT_LABELS, staffFor, type DeviceKey } from "@/lib/catalog";
 import { contractRequired } from "@/lib/contract";
 import { getPaymentSummary } from "@/lib/payments";
 import type { Booking } from "@/lib/types";
+import { eventEnd, hasShipping } from "@/lib/shipping";
 
 // Wochenplan für den Admin (Mail jeden Sonntagabend): alle Einsätze der kommenden
 // Woche mit Zeit, Ort, Geräten und Status, dazu offene To-dos, Geräte-Engpässe
@@ -172,6 +173,19 @@ export async function buildWeeklyPlan(weekStart = planWeekStart()): Promise<Week
     if (b.event_date >= weekStart && b.event_date <= weekEnd) continue;
     if (b.event_date > horizon) continue;
     for (const t of openPoints(b)) todos.push({ code: b.booking_code, title, date: b.event_date, text: t });
+  }
+  // Versand: Rücksendung 4+ Tage nach dem Event noch nicht abgehakt
+  const { data: shippedPast } = await supabase
+    .from("bookings")
+    .select("*")
+    .eq("lifecycle", "bestaetigt")
+    .is("returned_at", null)
+    .gte("event_date", addDays(today, -45))
+    .lte("event_date", addDays(today, -4));
+  for (const b of (shippedPast ?? []) as Booking[]) {
+    if (!hasShipping(b.inquiry_items) || eventEnd(b) > addDays(today, -4)) continue;
+    const title = [b.company, b.customer_name || b.couple_names].filter(Boolean).join(" · ");
+    todos.push({ code: b.booking_code, title, date: b.event_date, text: "Versand: Rücksendung noch nicht als erhalten abgehakt – nachhaken" });
   }
   todos.sort((a, b) => a.date.localeCompare(b.date));
 

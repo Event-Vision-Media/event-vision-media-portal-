@@ -9,6 +9,7 @@ import { contractRequired } from "@/lib/contract";
 import { getPaymentSummary } from "@/lib/payments";
 import { bookedExtraNamesFor, gameAccess, getGame } from "@/lib/guestbook-game-server";
 import { getPhotoGame, photoGameAccess } from "@/lib/photo-game-server";
+import { eventEnd, hasShipping } from "@/lib/shipping";
 import { GALLERY_UNLOCK_DAYS, getAudioGreetingDeadline, type Booking } from "@/lib/types";
 import {
   CONTRACT_REMINDER_AFTER_DAYS,
@@ -136,6 +137,11 @@ export async function mailPlanFor(b: Booking): Promise<MailPlan> {
   if (!logged.has("foto_spiel_erinnerung") && !logged.has("foto_aufsteller_geoeffnet") && photoGameAccess(b, extraNames, await getPhotoGame(b.id).catch(() => null)).active) {
     const date = maxDate(today, add(event, -GAME_REMINDER_MAX_DAYS));
     if (date <= add(event, -GAME_REMINDER_MIN_DAYS)) push(date, "Foto-Spiel: QR-Aufsteller drucken", false);
+  }
+
+  // Versand: Erinnerung an die Rücksendung am Tag nach dem Event (zeitkritisch)
+  if (hasShipping(b.inquiry_items) && !b.returned_at && !logged.has("ruecksende_erinnerung")) {
+    push(maxDate(today, add(eventEnd(b), 1)), "Erinnerung Rücksendung (Versand)", true, "entfällt, sobald „Rücksendung erhalten“ abgehakt ist");
   }
 
   // Nach dem Event: Danke + das, was gebucht ist (Fotos / 360°-Videos / Audios) + Bewertung

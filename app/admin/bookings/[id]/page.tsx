@@ -28,6 +28,8 @@ import { AdminNotesEditor } from "@/components/admin/AdminNotesEditor";
 import { AudioGuestbookAdminSection } from "@/components/admin/AudioGuestbookAdminSection";
 import { GuestbookGameAdminCard } from "@/components/admin/GuestbookGameAdminCard";
 import { PhotoGameAdminCard } from "@/components/admin/PhotoGameAdminCard";
+import { ShippingCard } from "@/components/admin/ShippingCard";
+import { hasShipping, returnDue } from "@/lib/shipping";
 import { photoGameTitle } from "@/lib/photo-game";
 import { getPhotoGame, photoGameAccess, photoGameConfig } from "@/lib/photo-game-server";
 import { bookedExtraNamesFor, gameAccess, gameConfig, getGame } from "@/lib/guestbook-game-server";
@@ -719,6 +721,20 @@ export default async function AdminBookingDetailPage(props: {
           <Card>
             <DeliveryPickupForm booking={booking} />
           </Card>
+          {hasShipping(booking.inquiry_items) && (
+            <div className="mt-4">
+              <ShippingCard
+                bookingId={booking.id}
+                email={booking.email ?? null}
+                carrier={booking.shipping_carrier ?? null}
+                tracking={booking.shipping_tracking ?? null}
+                shippedAt={booking.shipped_at ?? null}
+                returnedAt={booking.returned_at ?? null}
+                returnBy={returnDue(booking)}
+                informedAt={(await createAdminClient().from("activity_log").select("created_at").eq("booking_id", booking.id).eq("event_type", "versand_info").order("created_at", { ascending: false }).limit(1)).data?.[0]?.created_at ?? null}
+              />
+            </div>
+          )}
         </section>
 
         {(media.photoBooked || media.videoBooked || media.audioBooked) && booking.lifecycle === "bestaetigt" && (

@@ -951,6 +951,64 @@ export function photoGameReminderMail(b: MailBooking, title: string) {
   };
 }
 
+/** Versand: Gerät ist unterwegs – mit Sendungsverfolgung und Hinweis zur Rücksendung. */
+export function shippedMail(b: MailBooking, o: { device: string; carrier: string; tracking: string; url: string | null; returnBy: string }) {
+  const sie = isSie(b);
+  const intro = sie
+    ? `gute Nachrichten: Ihr <strong>${esc(o.device)}</strong> ist auf dem Weg zu Ihnen! 📦`
+    : `gute Nachrichten: Dein <strong>${esc(o.device)}</strong> ist auf dem Weg zu dir! 📦`;
+  const track = `<div style="margin:18px 0;padding:16px;border-radius:12px;background:#f7f3ec;text-align:center;line-height:1.6">
+<div style="font-size:13px;color:#6f7882">Sendungsnummer (${esc(o.carrier)})</div>
+<div style="margin:4px 0 ${o.url ? "12px" : "0"};font-size:20px;font-weight:700;letter-spacing:1px;color:#1f2227">${esc(o.tracking)}</div>
+${o.url ? `<a href="${esc(o.url)}" style="display:inline-block;padding:11px 20px;border-radius:10px;background:#a87731;color:#ffffff;text-decoration:none;font-weight:600">Sendung verfolgen</a>` : ""}
+</div>`;
+  const tips = sie
+    ? [
+        "Im Paket finden Sie das Gerät samt Zubehör und ein Rücksendeetikett.",
+        "Bitte bewahren Sie den Karton auf – darin geht alles wieder zurück.",
+        `Rücksendung bitte spätestens am ${formatDateGerman(o.returnBy)}: alles einpacken, Etikett aufkleben, bei der Post bzw. dem Paketshop abgeben.`,
+      ]
+    : [
+        "Im Paket findest du das Gerät samt Zubehör und ein Rücksendeetikett.",
+        "Heb bitte den Karton auf – darin geht alles wieder zurück.",
+        `Rücksendung bitte spätestens am ${formatDateGerman(o.returnBy)}: alles einpacken, Etikett aufkleben, bei der Post bzw. dem Paketshop abgeben.`,
+      ];
+  const help = sie ? "Fragen? Antworten Sie einfach auf diese E-Mail oder schreiben Sie uns per WhatsApp." : "Fragen? Antworte einfach auf diese E-Mail oder schreib uns per WhatsApp.";
+  return {
+    subject: sie ? `Ihr ${o.device} ist unterwegs – ${b.booking_code}` : `Dein ${o.device} ist unterwegs 📦 – ${b.booking_code}`,
+    html: layout(
+      "Unterwegs zu " + (sie ? "Ihnen" : "dir"),
+      `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${track}
+<div style="margin:18px 0;padding:14px 16px;border-radius:12px;background:#fbf8f1;border:1px solid #ebdab3;line-height:1.6;font-size:14px">${tips.map((t) => `✓ ${esc(t)}`).join("<br>")}</div>
+<p style="line-height:1.6">${esc(help)}</p>`
+    ),
+    text: `${greeting(b)},\n\n${stripTags(intro)}\n\nSendungsnummer (${o.carrier}): ${o.tracking}${o.url ? `\n${o.url}` : ""}\n\n${tips.map((t) => `- ${t}`).join("\n")}\n\n${help}\n\n${BRAND}`,
+  };
+}
+
+/** Versand: freundliche Erinnerung am Tag nach dem Event, das Gerät zurückzuschicken. */
+export function returnReminderMail(b: MailBooking, o: { device: string; returnBy: string; today: boolean }) {
+  const sie = isSie(b);
+  const when = o.today ? "heute" : `bis spätestens ${formatDateGerman(o.returnBy)}`;
+  const intro = sie
+    ? `wir hoffen, Sie hatten eine wunderschöne Feier! Bitte schicken Sie das <strong>${esc(o.device)}</strong> <strong>${esc(when)}</strong> an uns zurück – sobald es da ist, sichern wir die Aufnahmen und stellen sie Ihnen ins Kundenportal.`
+    : `wir hoffen, ihr hattet eine wunderschöne Feier! Bitte schick das <strong>${esc(o.device)}</strong> <strong>${esc(when)}</strong> an uns zurück – sobald es da ist, sichern wir die Aufnahmen und stellen sie dir ins Kundenportal.`;
+  const steps = sie
+    ? ["Alles in den Original-Karton packen (Gerät und Zubehör).", "Das beiliegende Rücksendeetikett aufkleben.", "Bei der Post bzw. im Paketshop abgeben – fertig!"]
+    : ["Alles in den Original-Karton packen (Gerät und Zubehör).", "Das beiliegende Rücksendeetikett aufkleben.", "Bei der Post bzw. im Paketshop abgeben – fertig!"];
+  const help = sie ? "Etikett verlegt oder etwas unklar? Antworten Sie einfach auf diese E-Mail – wir helfen sofort." : "Etikett verlegt oder etwas unklar? Antworte einfach auf diese E-Mail – wir helfen sofort.";
+  return {
+    subject: sie ? `Bitte zurücksenden: Ihr ${o.device} – ${b.booking_code}` : `Bitte zurückschicken: dein ${o.device} – ${b.booking_code}`,
+    html: layout(
+      "Danke & ab zurück 📦",
+      `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>
+<ol style="margin:16px 0;padding-left:20px;line-height:1.8">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+<p style="line-height:1.6">${esc(help)}</p>`
+    ),
+    text: `${greeting(b)},\n\n${stripTags(intro)}\n\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\n${help}\n\n${BRAND}`,
+  };
+}
+
 /** Restbetrag per Überweisung – Erinnerung ca. 3 Tage vor Fälligkeit. */
 export function restTransferReminderMail(b: MailBooking, amount: number, dueDate: string, bank: MailBank | null) {
   const sie = isSie(b);

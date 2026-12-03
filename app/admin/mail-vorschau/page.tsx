@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AdminHeader } from "@/components/admin/AdminHeader";
-import { rebookingMail, waitingInquiriesMail, adminNotificationMail, cashReminderMail, confirmationMail, portalInviteMail, contractReminderMail, depositReminderMail, paymentCompleteMail, restTransferReminderMail, declineMail, followupMail, mediaReadyMail, inquiryReceivedMail, reminderMail, reservationMail, type MailBooking, pickupReminderMail, greetingReminderMail, greetingAdminMail, gameReminderMail, depositReceivedMail } from "@/lib/email";
+import { rebookingMail, waitingInquiriesMail, adminNotificationMail, cashReminderMail, confirmationMail, portalInviteMail, contractReminderMail, depositReminderMail, paymentCompleteMail, restTransferReminderMail, declineMail, followupMail, mediaReadyMail, inquiryReceivedMail, reminderMail, reservationMail, type MailBooking, pickupReminderMail, greetingReminderMail, greetingAdminMail, gameReminderMail, depositReceivedMail, photoGameReminderMail, shippedMail, returnReminderMail } from "@/lib/email";
 import { priceSelection } from "@/lib/catalog";
 import { depositFor } from "@/lib/contract";
 import { weeklyPlanMail, vbAfterMail, vbBeforeMail, vbDeletionMail, vbInvoiceMail, vbManageMail, vbAdminOrderMail, offerMail, offerExpiredMail, offerAdminMail } from "@/lib/email";
@@ -73,6 +73,9 @@ export default async function AdminMailPreviewPage(props: { searchParams: Promis
     { title: "4j · Anzahlung erhalten – Bestätigung (beim Abhaken im Admin, Rest per Überweisung)", mail: depositReceivedMail(sample, { deposit: 100, rest: 429, method: "ueberweisung", restDueDate: "2027-05-29", afterEventDays: null, pickupOnly: false }) },
     { title: "4k · Anzahlung erhalten – Rest bar bei Abholung", mail: depositReceivedMail(sample, { deposit: 100, rest: 429, method: "bar", restDueDate: "2027-05-29", afterEventDays: null, pickupOnly: true }) },
     { title: "4i · Gästebuch-Spiel: QR-Aufsteller drucken (2–7 Tage vorher, falls noch nicht geöffnet)", mail: gameReminderMail(sample, "Hochzeit von Anna & Max") },
+    { title: "4j · Foto-Spiel: QR-Aufsteller drucken (2–7 Tage vorher, falls noch nicht geöffnet)", mail: photoGameReminderMail(sample, "Hochzeit von Anna & Max") },
+    { title: "4k · Versand: „Ist unterwegs“ (Knopf in der Buchung, nach Eintragen der Sendungsnummer)", mail: shippedMail(sample, { device: "Audiogästebuch", carrier: "DHL", tracking: "00340434161234567890", url: "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340434161234567890", returnBy: "2027-06-14" }) },
+    { title: "4l · Versand: Erinnerung Rücksendung (Morgen nach dem Event, solange nicht zurück)", mail: returnReminderMail(sample, { device: "Audiogästebuch", returnBy: "2027-06-14", today: true }) },
     { title: "5 · Absage (optional beim Ablehnen)", mail: declineMail(sample, "An dem Tag sind leider bereits alle Spiegel vergeben.") },
     {
       title: "6 · Erinnerung 4 Wochen vor dem Event (automatisch)",

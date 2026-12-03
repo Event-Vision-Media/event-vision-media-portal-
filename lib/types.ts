@@ -119,6 +119,11 @@ export interface Booking {
   rest_reminder_sent_at?: string | null;
   reminder_sent_at?: string | null;
   followup_sent_at?: string | null;
+  /** Versand (SQL 0041) */
+  shipping_carrier?: string | null;
+  shipping_tracking?: string | null;
+  shipped_at?: string | null;
+  returned_at?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -8,7 +8,7 @@ import { PRODUCT_LABELS, daysUntil, handoverFor, hasDelivery, type DeviceKey } f
 import { dateFromText } from "@/lib/calendar";
 import { contractRequired, depositForBooking, fullPaymentTerms, isShortNotice, restDueDaysFor, SHORT_LAST_DAYS } from "@/lib/contract";
 import { logActivity } from "@/lib/activity-log";
-import { reviewReminderMail, galleryExpiryMail, gameReminderMail, photoGameReminderMail, greetingAdminMail, greetingReminderMail, rebookingMail, waitingInquiriesMail, cashReminderMail, pickupReminderMail, contractReminderMail, depositReminderMail, followupMail, reminderMail, restTransferReminderMail, sendEmail, type MailBooking } from "@/lib/email";
+import { reviewReminderMail, galleryExpiryMail, gameReminderMail, photoGameReminderMail, returnReminderMail, greetingAdminMail, greetingReminderMail, rebookingMail, waitingInquiriesMail, cashReminderMail, pickupReminderMail, contractReminderMail, depositReminderMail, followupMail, reminderMail, restTransferReminderMail, sendEmail, type MailBooking } from "@/lib/email";
 import { getPaymentSummary } from "@/lib/payments";
 import { GALLERY_UNLOCK_DAYS, getAudioGreetingDeadline, type Booking } from "@/lib/types";
 import { deliveryUpsells } from "@/lib/delivery-upsell";
@@ -20,6 +20,7 @@ import { gameTitle, namesFromBooking, occasionFromBooking } from "@/lib/guestboo
 import { gameAccess, gameConfig, type GuestbookGameRow } from "@/lib/guestbook-game-server";
 import { ageFromOccasion, photoGameTitle } from "@/lib/photo-game";
 import { photoGameAccess, photoGameConfig, type PhotoGameRow } from "@/lib/photo-game-server";
+import { eventEnd, hasShipping, returnDue } from "@/lib/shipping";
 import { GALLERY_DAYS, GALLERY_EXTENSIONS, GALLERY_MAX_DAYS, GALLERY_REMIND_DAYS } from "@/lib/event-gallery";
 import { galleryPublicUrl } from "@/lib/event-gallery-server";
 
@@ -50,6 +51,8 @@ export interface JourneyRunResult {
   paymentReminders: { booking: string; kind: "anzahlung" | "rest_ueberweisung" | "rest_bar"; sent: boolean }[];
   /** Selbstabholung: Erinnerung am Tag vor der Abholung. */
   pickupReminders: { booking: string; sent: boolean }[];
+  /** Versand: Erinnerung zur Rücksendung am Tag nach dem Event. */
+  returnReminders: { booking: string; sent: boolean }[];
   /** Anfragen, die seit über 24 Stunden auf deine Bestätigung warten (Sammel-Mail an dich). */
   waitingInquiries: string[];
   adminDigestSent: boolean;
@@ -140,7 +143,7 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
   };
-  const result: JourneyRunResult = { reminders: [], followups: [], reviewReminders: [], contractReminders: [], paymentReminders: [], pickupReminders: [], waitingInquiries: [], adminDigestSent: false, rebookingOffers: [], greetingReminders: [], gameReminders: [], photoGameReminders: [], galleryExpiry: [] };
+  const result: JourneyRunResult = { reminders: [], followups: [], reviewReminders: [], contractReminders: [], paymentReminders: [], pickupReminders: [], returnReminders: [], waitingInquiries: [], adminDigestSent: false, rebookingOffers: [], greetingReminders: [], gameReminders: [], photoGameReminders: [], galleryExpiry: [] };
 
   // ---- Für dich: Anfragen, die seit über 24 Stunden unbeantwortet sind ----
   const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
@@ -211,6 +214,36 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
       }
       if (sent || dryRun) mailedToday.add(b.id);
       result.pickupReminders.push({ booking: b.booking_code, sent });
+    }
+  }
+
+  // ---- Versand: am Morgen nach dem Event an die Rücksendung erinnern (einmalig, nur solange nicht zurück) ----
+  const { data: returnCandidates } = await supabase
+    .from("bookings")
+    .select("*")
+    .eq("lifecycle", "bestaetigt")
+    .not("email", "is", null)
+    .gte("event_date", addDays(-10))
+    .lte("event_date", addDays(-1))
+    .limit(MAX_PER_RUN);
+  const returnList = ((returnCandidates ?? []) as Booking[]).filter((b) => hasShipping(b.inquiry_items) && !b.returned_at);
+  if (returnList.length) {
+    const { data: done } = await supabase.from("activity_log").select("booking_id").eq("event_type", "ruecksende_erinnerung").in("booking_id", returnList.map((b) => b.id));
+    const sentBefore = new Set((done ?? []).map((r) => r.booking_id));
+    for (const b of returnList) {
+      if (sentBefore.has(b.id) || mailedToday.has(b.id)) continue;
+      // Ab dem Tag nach dem (letzten) Eventtag, höchstens 3 Tage danach
+      const after = -daysUntil(eventEnd(b));
+      if (after < 1 || after > 3) continue;
+      const due = returnDue(b);
+      let sent = false;
+      if (!dryRun) {
+        const mail = returnReminderMail(toMailBooking(b), { device: "Audiogästebuch", returnBy: due, today: due === today });
+        sent = (await sendEmail({ to: b.email!, ...mail })).sent;
+        if (sent) await logActivity(b.id, "ruecksende_erinnerung", mailLog(b, mail.subject, `Event am ${dateDE(b.event_date)} vorbei, Rücksendung bis ${dateDE(due)}.`));
+      }
+      if (sent || dryRun) mailedToday.add(b.id);
+      result.returnReminders.push({ booking: b.booking_code, sent });
     }
   }
 
