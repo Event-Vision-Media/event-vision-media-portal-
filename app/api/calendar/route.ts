@@ -54,7 +54,8 @@ function vevent(e: CalendarEntry, portal: string, stamp: string): string {
     else if (t && t > time) end = { date: e.date, t };
   }
   const open = (e.kind === "aufbau" || e.kind === "abbau") && !time ? " · Zeit offen" : "";
-  const summary = `${LABEL[e.kind][e.selfService ? 1 : 0]}${e.kind === "termin" ? "" : ":"} ${e.title}${open}${e.lifecycle !== "bestaetigt" ? " (vorgemerkt)" : ""}`;
+  const head = e.shipped && e.kind === "aufbau" ? "📮 Versenden" : e.shipped && e.kind === "abbau" ? "📮 Rücksendung" : LABEL[e.kind][e.selfService ? 1 : 0];
+  const summary = `${head}${e.kind === "termin" ? "" : ":"} ${e.title}${open}${e.lifecycle !== "bestaetigt" ? " (vorgemerkt)" : ""}`;
   const desc = [
     e.devices || null,
     e.note || null,

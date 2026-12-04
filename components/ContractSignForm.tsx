@@ -30,6 +30,7 @@ export function ContractSignForm({
   noDeposit = false,
   shortNotice = false,
   shippedOnly = false,
+  shipping = null,
   devices = [],
   afterEventDays = null,
   agreedDueDays = null,
@@ -49,6 +50,8 @@ export function ContractSignForm({
   shortNotice?: boolean;
   /** Alles wird verschickt – nur Überweisung möglich. */
   shippedOnly?: boolean;
+  /** Nur Versand: „Ankunft spätestens …“ / „Rücksendung spätestens …“ */
+  shipping?: { arrival: string; returnBy: string } | null;
   /** Gebuchte Geräte – bestimmen, welche Aufnahmen als Referenz gemeint sind. */
   devices?: string[];
   /** So vereinbart: Rechnung nach der Veranstaltung, zahlbar in so vielen Tagen. */
@@ -107,7 +110,19 @@ export function ContractSignForm({
           <Input name="onsite_contact_name" label="Ansprechpartner vor Ort" defaultValue={prefill.onsite_contact_name} required={hasDelivery} />
           <Input name="onsite_contact_phone" label="Telefon vor Ort" type="tel" defaultValue={prefill.onsite_contact_phone} required={hasDelivery} autoComplete="tel" />
         </div>
-        {!hasDelivery ? (
+        {shippedOnly && shipping ? (
+          <div className="rounded-xl border border-gold-200 bg-gold-50/60 p-4 text-sm leading-relaxed text-anthracite-700">
+            <p className="font-semibold text-anthracite-800">📮 Versand per Paket</p>
+            <p className="mt-1">
+              {t("Wir schicken dir", "Wir schicken Ihnen")} das Audiogästebuch an {t("deine", "Ihre")} Anschrift oben – es kommt spätestens am{" "}
+              <strong>{shipping.arrival}</strong> an. Zurück geht es mit dem beiliegenden Rücksendeetikett, spätestens am{" "}
+              <strong>{shipping.returnBy}</strong>.
+            </p>
+            <p className="mt-1 text-xs text-anthracite-500">
+              {t("Soll das Paket an eine andere Adresse gehen? Schreib uns einfach kurz.", "Soll das Paket an eine andere Adresse gehen? Schreiben Sie uns einfach kurz.")}
+            </p>
+          </div>
+        ) : !hasDelivery ? (
           <div className="grid gap-3 md:grid-cols-2">
             <PickupSlotPicker name="handover" label="Abholung bei uns (Übergabe)" initial={slots.handover} range={slots.handoverRange} busy={busy} hint={pickupHoursHint} />
             <PickupSlotPicker name="return" label="Rückgabe bei uns" initial={slots.ret} range={slots.retRange} busy={busy} hint={pickupHoursHint} />
@@ -138,9 +153,9 @@ export function ContractSignForm({
           />
         </div>
         )}
-        <p className="text-xs text-anthracite-400">
+        {!(shippedOnly && shipping) && <p className="text-xs text-anthracite-400">
           {t("Die Zeiten stimmen wir vor dem Event noch einmal gemeinsam mit euch ab.", "Die Zeiten stimmen wir vor dem Event noch einmal gemeinsam mit Ihnen ab.")}
-        </p>
+        </p>}
       </fieldset>
 
       <fieldset className="space-y-3">
@@ -207,7 +222,12 @@ export function ContractSignForm({
           </div>
         )}
         <Check name="location_confirmed" required>
-          {hasDelivery
+          {shippedOnly && shipping
+            ? t(
+                "Ich schicke das Audiogästebuch spätestens am ersten Werktag nach der Veranstaltung vollständig und gut verpackt mit dem beiliegenden Etikett zurück.",
+                "Das Audiogästebuch wird spätestens am ersten Werktag nach der Veranstaltung vollständig und gut verpackt mit dem beiliegenden Etikett zurückgeschickt."
+              )
+            : hasDelivery
             ? t("Ich habe Standort, Aufbau und Abholung mit der Location abgesprochen.", "Standort, Aufbau und Abholung sind mit der Location abgesprochen.")
             : t("Ich hole die Mietsache zum vereinbarten Termin ab und bringe sie pünktlich und vollständig zurück.", "Die Mietsache wird zum vereinbarten Termin abgeholt und pünktlich und vollständig zurückgebracht.")}
         </Check>

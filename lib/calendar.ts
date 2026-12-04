@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { PICKUP_OPTIONS, PRODUCT_LABELS, handoverFor, staffFor, staffLabel, type DeviceKey } from "@/lib/catalog";
 import { DEVICE_BY_PRODUCT_TYPE } from "@/lib/catalog";
 import { accessSummary, type Booking } from "@/lib/types";
+import { arrivalBy, returnDue, shipBy, shipDayText } from "@/lib/shipping";
 
 // Kalender für den Admin: aus jeder Buchung werden Termine für Aufbau/Übergabe,
 // Veranstaltung und Abbau/Rückgabe abgeleitet – mit Uhrzeit, Ort und Gerät.
@@ -32,6 +33,8 @@ export interface CalendarEntry {
   href: string;
   /** Notiz eines eigenen Termins. */
   note?: string | null;
+  /** Nur Versand (Audiogästebuch per Paket): „Versenden“ / „Rücksendung“ statt Übergabe/Rückgabe. */
+  shipped?: boolean;
 }
 
 export interface Appointment {
@@ -71,13 +74,14 @@ function cityOf(location: string | null | undefined): string | null {
   return (m ? m[1] : location).trim().slice(0, 60);
 }
 
-function devicesOf(b: Booking): { keys: DeviceKey[]; label: string; delivered: boolean } {
+function devicesOf(b: Booking): { keys: DeviceKey[]; label: string; delivered: boolean; shipped?: boolean } {
   const pkgs = b.inquiry_items?.packages ?? [];
   const extraIds = new Set((b.inquiry_items?.extras ?? []).map((e) => e.id));
   if (pkgs.length) {
     const keys = pkgs.map((p) => p.product as DeviceKey);
     const delivered = pkgs.some((p) => handoverFor(p.product as DeviceKey, p.id, extraIds) === "lieferung");
-    return { keys, label: pkgs.map((p) => p.name).join(" + "), delivered };
+    const shipped = pkgs.every((p) => handoverFor(p.product as DeviceKey, p.id, extraIds) === "versand");
+    return { keys, label: pkgs.map((p) => p.name).join(" + "), delivered, shipped };
   }
   const key = DEVICE_BY_PRODUCT_TYPE[b.product_type];
   return { keys: key ? [key] : [], label: key ? PRODUCT_LABELS[key] : b.product_type, delivered: true };
@@ -150,6 +154,15 @@ export async function loadCalendar(from: string, to: string): Promise<CalendarEn
       : b.location ?? null;
     const phone = b.delivery_contact_phone || b.phone || null;
     const base = { bookingId: b.id, title, devices: dev.label, place, lifecycle: b.lifecycle, selfService: self, address, phone, bookingCode: b.booking_code, href: `/admin/bookings/${b.id}` };
+
+    // Nur Versand: Abschicken (mit Puffer) und Rücksendung statt Übergabe/Rückgabe bei uns
+    if (dev.shipped) {
+      const sb = { ...base, selfService: false, shipped: true, address: null, phone: null };
+      out.push({ ...sb, id: `${b.id}-a`, date: shipBy(b), kind: "aufbau", sort: "", timeLabel: `Ankunft spätestens ${shipDayText(arrivalBy(b))}`, warnings: b.shipped_at ? [] : warnings });
+      for (let i = 0; i < days; i++) out.push({ ...sb, id: `${b.id}-e${i}`, date: addDays(b.event_date, i), kind: "event", sort: "99:98", timeLabel: days > 1 ? `Tag ${i + 1}/${days}` : null, warnings: [] });
+      out.push({ ...sb, id: `${b.id}-z`, date: returnDue(b), kind: "abbau", sort: "", timeLabel: "Kunde schickt spätestens heute zurück", warnings: [] });
+      continue;
+    }
 
     // Aufbau / Übergabe
     const setupDate = b.delivery_date ?? dateFromText(b.delivery_time_window || c?.handover_window, b.event_date) ?? b.event_date;

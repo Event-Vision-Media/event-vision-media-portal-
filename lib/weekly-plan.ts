@@ -21,6 +21,7 @@ export interface WeeklyPlanItem {
   address: string | null;
   phone: string | null;
   selfService: boolean;
+  shipped?: boolean;
   /** Hinweise wie „Bar mitnehmen: 463 €“, „Layout noch nicht freigegeben“ – nur am Aufbau-/Übergabetermin. */
   notes: string[];
   warn: boolean;
@@ -135,6 +136,7 @@ export async function buildWeeklyPlan(weekStart = planWeekStart()): Promise<Week
       address: e.kind === "aufbau" && !e.selfService ? e.address : null,
       phone: e.kind === "aufbau" && !e.selfService ? e.phone : null,
       selfService: e.selfService,
+      shipped: e.shipped,
       notes,
       warn,
     });

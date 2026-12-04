@@ -1124,6 +1124,7 @@ export function weeklyPlanMail(plan: WeeklyPlan) {
   const dayName = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "Europe/Berlin" });
   const KIND = { aufbau: ["🚚", "Aufbau"], event: ["🎉", "Event"], abbau: ["📦", "Abbau"], termin: ["📌", "Eigener Termin"] } as const;
   const label = (i: WeeklyPlanItem) =>
+    i.shipped && i.kind !== "event" ? (i.kind === "aufbau" ? "Versenden" : "Rücksendung") :
     i.selfService ? (i.kind === "aufbau" ? "Abholung bei dir" : i.kind === "abbau" ? "Rückgabe bei dir" : "Event") : KIND[i.kind][1];
 
   const daysHtml = plan.days

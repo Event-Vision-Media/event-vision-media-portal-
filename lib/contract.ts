@@ -9,6 +9,7 @@
 // unterschriebene Verträge bleiben unverändert (Snapshot in
 // public.booking_contracts).
 
+import { shippingWindows } from "@/lib/shipping";
 import { referenceMedia } from "@/lib/reference-media";
 import {
   DEVICE_BY_PRODUCT_TYPE,
@@ -372,8 +373,8 @@ export function buildContract({ booking, bookedExtraNames, laterExtras, portalFe
           `Anlass: ${fill(booking.occasion, "–")}`,
           `Veranstaltungsort: ${fill(location)}`,
           `Ansprechpartner vor Ort: ${fill([renter?.onsite_contact_name, renter?.onsite_contact_phone].filter(Boolean).join(", "))}`,
-          `${delivered.length ? "Lieferung/Aufbau" : "Übergabe"}: ${fill(renter?.handover_window, "nach Absprache")}`,
-          `${delivered.length ? "Abbau/Abholung" : "Rückgabe"}: ${fill(renter?.return_window, "nach Absprache")}`,
+          `${delivered.length ? "Lieferung/Aufbau" : shippedOnly ? "Versand" : "Übergabe"}: ${fill(shippedOnly ? shippingWindows(booking).handover : renter?.handover_window, "nach Absprache")}`,
+          `${delivered.length ? "Abbau/Abholung" : shippedOnly ? "Rücksendung" : "Rückgabe"}: ${fill(shippedOnly ? shippingWindows(booking).ret.replace(/^Rücksendung /, "") : renter?.return_window, "nach Absprache")}`,
           ...(delivered.length && pickupOpt ? [`Vereinbarte Abholung: ${pickupOpt.label}${pickupOpt.price ? ` (Aufpreis ${formatEuro(pickupOpt.price)})` : ""}`] : []),
         ],
       },

@@ -158,7 +158,7 @@ function Entry({ e }: { e: CalendarEntry }) {
         className={`block rounded-lg border-l-4 px-2.5 py-2 text-xs transition hover:brightness-95 ${k.cls} ${e.lifecycle !== "bestaetigt" ? "border border-dashed border-anthracite-200" : ""}`}
       >
         <p className="font-semibold text-anthracite-800">
-          {k.icon} {e.selfService ? k.self : k.label}
+          {e.shipped && e.kind !== "event" ? "📮" : k.icon} {e.shipped ? (e.kind === "aufbau" ? "Versenden" : e.kind === "abbau" ? "Rücksendung" : k.label) : e.selfService ? k.self : k.label}
           {e.timeLabel ? (
             <span className="font-normal text-anthracite-600"> · {e.timeLabel}</span>
           ) : e.kind === "aufbau" || e.kind === "abbau" ? (

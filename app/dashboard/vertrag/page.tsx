@@ -1,5 +1,6 @@
 import { planSlots } from "@/lib/slots";
 import { busySelfPickupSlots } from "@/lib/slots-server";
+import { arrivalBy, returnDue, shipDayText } from "@/lib/shipping";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { contractRequired } from "@/lib/contract";
@@ -84,7 +85,7 @@ export default async function ContractPage() {
   const hasDelivery = doc.hasDelivery;
   const slots = planSlots({ ...booking, pickup: booking.inquiry_items?.pickup ?? null, delivered: hasDelivery });
   // Selbstabholung: schon vergebene 1-Stunden-Termine anderer Kunden ausgrauen
-  const busy = hasDelivery ? [] : await busySelfPickupSlots(booking.id, slots.handoverRange[0], slots.retRange[1]);
+  const busy = hasDelivery || doc.shippedOnly ? [] : await busySelfPickupSlots(booking.id, slots.handoverRange[0], slots.retRange[1]);
 
   return (
     <div className="min-h-screen">
@@ -125,6 +126,7 @@ export default async function ContractPage() {
             noDeposit={doc.depositAmount === 0}
             shortNotice={Boolean(doc.shortNotice)}
             shippedOnly={doc.shippedOnly}
+            shipping={doc.shippedOnly ? { arrival: shipDayText(arrivalBy(booking)), returnBy: shipDayText(returnDue(booking)) } : null}
             afterEventDays={doc.afterEventDays ?? null}
             agreedDueDays={doc.agreedDueDays ?? null}
             cashAgreed={booking.rest_payment_method === "bar"}

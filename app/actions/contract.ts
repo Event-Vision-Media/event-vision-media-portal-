@@ -2,6 +2,7 @@
 
 import { planSlots, slotText, validateSlots } from "@/lib/slots";
 import { busySelfPickupSlots } from "@/lib/slots-server";
+import { shippingWindows } from "@/lib/shipping";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getCurrentBooking } from "@/lib/booking-session";
@@ -94,14 +95,22 @@ export async function signContract(_prev: ContractActionResult, formData: FormDa
   };
   // Zeitfenster: feste Auswahl → prüfen → als Text in den Vertrag
   const slot = (k: "handover" | "return") => ({ date: field(formData, `${k}_date`, 10), from: field(formData, `${k}_from`, 5), to: field(formData, `${k}_to`, 5) });
-  const plan = planSlots({ ...booking, pickup: booking.inquiry_items?.pickup ?? null, delivered: (await buildContractFor(booking)).hasDelivery });
-  const hSlot = slot("handover"), rSlot = slot("return");
-  // Selbstabholung: Termin könnte inzwischen von jemand anderem gebucht sein
-  const busy = plan.delivered ? [] : await busySelfPickupSlots(booking.id, plan.handoverRange[0], plan.retRange[1]);
-  const slotError = validateSlots(plan, hSlot, rSlot, sie, busy);
-  if (slotError) return { error: slotError };
-  renter.handover_window = slotText(hSlot);
-  renter.return_window = slotText(rSlot);
+  const draft = await buildContractFor(booking);
+  if (draft.shippedOnly) {
+    // Nur Versand: kein Termin bei uns – Ankunft/Rücksendung ergeben sich aus dem Eventdatum
+    const w = shippingWindows(booking);
+    renter.handover_window = w.handover;
+    renter.return_window = w.ret;
+  } else {
+    const plan = planSlots({ ...booking, pickup: booking.inquiry_items?.pickup ?? null, delivered: draft.hasDelivery });
+    const hSlot = slot("handover"), rSlot = slot("return");
+    // Selbstabholung: Termin könnte inzwischen von jemand anderem gebucht sein
+    const busy = plan.delivered ? [] : await busySelfPickupSlots(booking.id, plan.handoverRange[0], plan.retRange[1]);
+    const slotError = validateSlots(plan, hSlot, rSlot, sie, busy);
+    if (slotError) return { error: slotError };
+    renter.handover_window = slotText(hSlot);
+    renter.return_window = slotText(rSlot);
+  }
 
   const signerName = field(formData, "signer_name");
   const signature = String(formData.get("signature") ?? "");
