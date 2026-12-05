@@ -265,7 +265,10 @@ export default async function AdminStatsPage(props: { searchParams: Promise<{ ze
     <div className="min-h-screen bg-sand-50">
       <AdminHeader />
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <h1 className="font-serif text-2xl font-semibold text-anthracite-800">Statistik</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-serif text-2xl font-semibold text-anthracite-800">Statistik</h1>
+          <Link href="/admin/statistik/monat" className="rounded-full border border-gold-300 bg-gold-50 px-4 py-1.5 text-sm font-medium text-anthracite-800 hover:bg-gold-100">📊 Monatsbericht</Link>
+        </div>
         <p className="mt-1 text-sm text-anthracite-500">
           Anfragen über die Website – was daraus wird und was Kunden wählen. Besucherzahlen und Google-Suchbegriffe siehst du in Vercel Analytics bzw. der Search Console.
         </p>
@@ -315,7 +318,7 @@ export default async function AdminStatsPage(props: { searchParams: Promise<{ ze
           </Card>
         )}
 
-        <Card className="mt-6">
+        <Card className="mt-6 scroll-mt-6" id="werbung">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-serif text-lg font-semibold text-anthracite-800">Werbung &amp; Kampagnen</h2>
             <a href="/api/admin/ads-conversions" className="text-xs font-medium text-gold-700 hover:text-gold-800">Bestätigte Buchungen für Google Ads herunterladen (CSV) →</a>

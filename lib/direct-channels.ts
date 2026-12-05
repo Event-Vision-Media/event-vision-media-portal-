@@ -7,7 +7,11 @@ export const DIRECT_CHANNELS = [
   { id: "empfehlung", label: "Empfehlung" },
   { id: "social", label: "Instagram / Facebook" },
   { id: "sonstiges", label: "Sonstiges" },
+  { id: "nachgetragen", label: "Nachgetragen (schon vorher gebucht)" },
 ] as const;
+
+/** Nachträglich ins Portal eingepflegt – zählt im Monatsbericht nicht als „neu gebucht“. */
+export const LEGACY_CHANNEL = "nachgetragen";
 
 export type DirectChannel = (typeof DIRECT_CHANNELS)[number]["id"];
 
