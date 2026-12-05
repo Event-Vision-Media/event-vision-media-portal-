@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdminAuthenticated } from "@/lib/require-admin";
 import { logActivity } from "@/lib/activity-log";
 import { namesFromBooking, occasionFromBooking } from "@/lib/guestbook-game";
+import { ageFromOccasion } from "@/lib/photo-game";
 
 /** Ansprache (Du/Sie/automatisch) und Anrede (Frau/Herr/keine) einer Buchung festlegen. */
 export async function setAddressing(bookingId: string, form: string, salutation: string, name?: string): Promise<{ success?: boolean; error?: string }> {
@@ -30,9 +31,9 @@ export async function setAddressing(bookingId: string, form: string, salutation:
 
 /**
  * Anlass nachträglich ändern (z. B. „Hochzeit“ → „50. Geburtstag“). Gilt für Mails, Portal, Vertrag und Rechnungen,
- * die ab jetzt erstellt werden. Das Gästebuch-Spiel zieht mit – aber nur, solange der Kunde dort nichts selbst geändert hat.
+ * die ab jetzt erstellt werden. Gästebuch-Spiel und Foto-Spiel ziehen mit – aber nur, solange der Kunde dort nichts selbst geändert hat.
  */
-export async function setOccasion(bookingId: string, occasion: string): Promise<{ success?: boolean; error?: string; gameUpdated?: boolean }> {
+export async function setOccasion(bookingId: string, occasion: string): Promise<{ success?: boolean; error?: string; gameUpdated?: boolean; photoUpdated?: boolean }> {
   if (!(await isAdminAuthenticated())) return { error: "Nicht angemeldet." };
   const next = occasion.replace(/\s+/g, " ").trim().slice(0, 80);
   if (!next) return { error: "Bitte einen Anlass eingeben." };
@@ -54,8 +55,28 @@ export async function setOccasion(bookingId: string, occasion: string): Promise<
       gameUpdated = !(await supabase.from("guestbook_games").update(patch).eq("booking_id", bookingId)).error;
     }
   }
-  await logActivity(bookingId, "anlass_geaendert", `Anlass: „${b.occasion ?? "–"}“ → „${next}“${gameUpdated ? " (Gästebuch-Spiel angepasst)" : ""}`);
+
+  // Foto-Spiel (Glücksrad für Fotobox/Spiegel): Anlass, Namen und Alter (runder Geburtstag) – nur Standardwerte
+  let photoUpdated = false;
+  const { data: photo } = await supabase.from("photo_games").select("occasion, names, age").eq("booking_id", bookingId).maybeSingle();
+  if (photo) {
+    const before = occasionFromBooking(b);
+    const after = occasionFromBooking({ ...b, occasion: next });
+    const patch: Record<string, string | number | null> = {};
+    if (before !== after && photo.occasion === before) {
+      patch.occasion = after;
+      if ((photo.names ?? "") === namesFromBooking(b, before)) patch.names = namesFromBooking(b, after) || null;
+    }
+    const target = patch.occasion ?? photo.occasion;
+    const oldAge = before === "geburtstag" ? ageFromOccasion(b.occasion) : null;
+    const newAge = target === "geburtstag" && after === "geburtstag" ? ageFromOccasion(next) : null;
+    if ((photo.age ?? null) === oldAge && newAge !== oldAge) patch.age = newAge;
+    if (Object.keys(patch).length) photoUpdated = !(await supabase.from("photo_games").update(patch).eq("booking_id", bookingId)).error;
+  }
+
+  const adjusted = [gameUpdated && "Gästebuch-Spiel", photoUpdated && "Foto-Spiel"].filter(Boolean).join(" und ");
+  await logActivity(bookingId, "anlass_geaendert", `Anlass: „${b.occasion ?? "–"}“ → „${next}“${adjusted ? ` (${adjusted} angepasst)` : ""}`);
   revalidatePath(`/admin/bookings/${bookingId}`);
   revalidatePath("/admin/anfragen");
-  return { success: true, gameUpdated };
+  return { success: true, gameUpdated, photoUpdated };
 }

@@ -28,7 +28,7 @@ export function AddressingCard({
   const [sal, setSal] = useState(salutation ?? "");
   const [who, setWho] = useState(name);
   const [occ, setOcc] = useState(occasion ?? "");
-  const [gameNote, setGameNote] = useState(false);
+  const [gameNote, setGameNote] = useState("");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -44,8 +44,8 @@ export function AddressingCard({
       if (occChanged) {
         const o = await setOccasion(bookingId, occ);
         if (o.error) return setError(o.error);
-        setGameNote(Boolean(o.gameUpdated));
-      } else setGameNote(false);
+        setGameNote([o.gameUpdated && "Gästebuch-Spiel", o.photoUpdated && "Foto-Spiel"].filter(Boolean).join(" und "));
+      } else setGameNote("");
       const addrChanged = form !== (addressForm ?? "auto") || sal !== (salutation ?? "") || who.trim() !== name.trim();
       const r = addrChanged ? await setAddressing(bookingId, form, sal, who.trim() !== name.trim() ? who : undefined) : {};
       if ("error" in r && r.error) return setError(r.error);
@@ -102,7 +102,7 @@ export function AddressingCard({
         <button type="button" onClick={save} disabled={pending || !changed} className="rounded-xl bg-anthracite-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-40">
           {pending ? "Speichert…" : "Speichern"}
         </button>
-        {saved && !changed && <span className="text-sm text-emerald-700">Gespeichert ✓ – gilt ab der nächsten Mail{gameNote ? " · Gästebuch-Spiel angepasst" : ""}</span>}
+        {saved && !changed && <span className="text-sm text-emerald-700">Gespeichert ✓ – gilt ab der nächsten Mail{gameNote ? ` · ${gameNote} angepasst` : ""}</span>}
       </div>
       <p className="mt-3 text-xs text-anthracite-400">Gilt für alle künftigen Mails, persönliche Nachrichten, das Kundenportal und Angebote. Die Anrede wird nur beim Siezen genutzt, beim Duzen der Vorname. Name und Anlass gelten auch für Vertrag und Rechnungen, die ab jetzt erstellt werden – ein schon unterschriebener Vertrag bleibt, wie er ist.</p>
     </Card>
