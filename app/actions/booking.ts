@@ -1,5 +1,6 @@
 "use server";
 
+import { WIFI_MAX_LENGTH } from "@/lib/wifi";
 import { getPaymentSummary } from "@/lib/payments";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -397,6 +398,23 @@ export async function confirmNoExtras(): Promise<ActionResult> {
 
   revalidatePath("/dashboard/event-highlights");
   revalidatePath("/admin/dashboard");
+  return { success: true };
+}
+
+/** WLAN der Location (Netzwerkname & Passwort) für den QR-Download. */
+export async function updateWifiInfo(info: string): Promise<ActionResult> {
+  const booking = await getCurrentBooking();
+  if (!booking) {
+    return { error: "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an." };
+  }
+  const trimmed = info.replace(/\s+\n/g, "\n").trim().slice(0, WIFI_MAX_LENGTH);
+  const { error } = await createAdminClient().from("bookings").update({ wifi_info: trimmed || null }).eq("id", booking.id);
+  if (error) {
+    return { error: "Konnte nicht gespeichert werden. Bitte versuche es erneut." };
+  }
+  await logActivity(booking.id, "wlan_eingetragen", trimmed ? "WLAN der Location im Kundenportal hinterlegt." : "WLAN-Angaben im Kundenportal entfernt.");
+  revalidatePath("/dashboard");
+  revalidatePath(`/admin/bookings/${booking.id}`);
   return { success: true };
 }
 

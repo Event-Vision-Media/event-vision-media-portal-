@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { updateAccessNotes } from "@/app/actions/booking";
+import Link from "next/link";
+import { updateAccessNotes, updateWifiInfo } from "@/app/actions/booking";
+import { WIFI_MAX_LENGTH, WIFI_PRICE, type WifiState } from "@/lib/wifi";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { formatDateGerman, formatTimeGerman } from "@/lib/format";
@@ -77,7 +79,7 @@ function InfoBlock({
   );
 }
 
-export function DeliveryPickupSection({ booking }: { booking: Booking }) {
+export function DeliveryPickupSection({ booking, wifi = { needed: false }, wifiExtraId = null }: { booking: Booking; wifi?: WifiState; wifiExtraId?: string | null }) {
   const router = useRouter();
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState(booking.access_notes ?? "");
@@ -187,6 +189,93 @@ export function DeliveryPickupSection({ booking }: { booking: Booking }) {
         )}
       </div>
       )}
+
+      {wifi.needed && <WifiBlock sie={sie} wifi={wifi} extraId={wifiExtraId} pickup={handover !== "lieferung"} />}
     </Card>
+  );
+}
+
+/** WLAN der Location eintragen – oder Router dazubuchen (für den Foto-Download per QR-Code). */
+function WifiBlock({ sie, wifi, extraId, pickup }: { sie: boolean; wifi: Extract<WifiState, { needed: true }>; extraId: string | null; pickup: boolean }) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(wifi.info ?? "");
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  if (wifi.router) {
+    return (
+      <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-900">
+        📶 <strong>WLAN:</strong>{" "}
+        {pickup
+          ? sie ? "Der mobile WLAN-Router ist dabei – Sie müssen sich um kein WLAN kümmern." : "Der mobile WLAN-Router ist dabei – ihr müsst euch um kein WLAN kümmern."
+          : sie ? "Unseren mobilen WLAN-Router bringen wir mit – Sie müssen sich um nichts kümmern." : "Unseren mobilen WLAN-Router bringen wir mit – ihr müsst euch um nichts kümmern."}
+      </div>
+    );
+  }
+
+  const save = () => {
+    setError(null);
+    start(async () => {
+      const r = await updateWifiInfo(draft);
+      if (r.error) return setError(r.error);
+      setEditing(false);
+      router.refresh();
+    });
+  };
+
+  return (
+    <div className="mt-4 rounded-xl border border-gold-200 bg-gold-50/50 p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-anthracite-800">📶 WLAN der Location</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-anthracite-500">
+            {sie
+              ? "Damit Ihre Gäste die Fotos direkt per QR-Code aufs Handy laden können, brauchen wir vor Ort Internet. Bitte fragen Sie bei der Location nach Netzwerkname und Passwort."
+              : "Damit eure Gäste die Fotos direkt per QR-Code aufs Handy laden können, brauchen wir vor Ort Internet. Frag am besten bei der Location nach Netzwerkname und Passwort."}
+          </p>
+        </div>
+        {!editing && wifi.info && (
+          <button type="button" onClick={() => setEditing(true)} className="flex-none text-xs font-medium text-anthracite-500 hover:text-anthracite-800">
+            Bearbeiten
+          </button>
+        )}
+      </div>
+
+      {editing || !wifi.info ? (
+        <div className="mt-3 space-y-2">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={2}
+            maxLength={WIFI_MAX_LENGTH}
+            placeholder={"Netzwerkname: Schloss-Gaeste\nPasswort: …"}
+            className="input-field text-sm"
+          />
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button className="flex-1" disabled={pending || !draft.trim()} onClick={save}>
+              {pending ? "Speichert…" : "WLAN speichern"}
+            </Button>
+            {editing && (
+              <Button variant="ghost" disabled={pending} onClick={() => { setDraft(wifi.info ?? ""); setEditing(false); setError(null); }}>
+                Abbrechen
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <p className="mt-2 whitespace-pre-line rounded-lg bg-white px-3 py-2 text-sm text-anthracite-700">{wifi.info}</p>
+      )}
+
+      {extraId && (
+        <p className="mt-3 border-t border-gold-200 pt-3 text-sm text-anthracite-600">
+          Kein WLAN oder schlechter Empfang?{" "}
+          <Link href={`/dashboard/event-highlights?extra=${extraId}`} className="font-semibold text-gold-700 underline">
+            Mobilen WLAN-Router dazubuchen (+{WIFI_PRICE} €)
+          </Link>
+        </p>
+      )}
+    </div>
   );
 }

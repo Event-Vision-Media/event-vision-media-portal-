@@ -67,6 +67,10 @@ export default async function AdminMailPreviewPage(props: { searchParams: Promis
       title: "4e · Erinnerung Selbstabholung (Tag vor der Abholung, inkl. Barbetrag)",
       mail: pickupReminderMail(sample, { devices: "Audiogästebuch", handover: "Fr., 11.12.2026, 17:00–19:00 Uhr", ret: "So., 13.12.2026, 10:00–12:00 Uhr", cash: 70 }),
     },
+    {
+      title: "4e · Erinnerung Selbstabholung Fotobox (mit WLAN-Hinweis)",
+      mail: pickupReminderMail(sample, { devices: "Fotobox", handover: "Fr., 11.12.2026, 17:00–19:00 Uhr", ret: "So., 13.12.2026, 10:00–12:00 Uhr", cash: null, wifi: { needed: true, router: false, info: null } }),
+    },
     { title: "4f · Erinnerung Begrüßungsansage Audiogästebuch (0–3 Tage vor der Frist, falls noch nicht hochgeladen)", mail: greetingReminderMail(sample, "2027-06-05", false) },
     { title: "4g · Begrüßungsansage fehlt – Frist überschritten (2 Tage nach der Frist)", mail: greetingReminderMail(sample, "2027-06-05", true) },
     { title: "4h · An dich: Begrüßungsansage fehlt trotz Frist", mail: greetingAdminMail(sample, "2027-06-05") },
@@ -86,6 +90,20 @@ export default async function AdminMailPreviewPage(props: { searchParams: Promis
           : ["Deinen Startbildschirm auswählen", "Deine Begrüßungsansage fürs Audiogästebuch aufnehmen"],
         [{ name: "XXL-LOVE Leuchtbuchstaben", priceLabel: "149,00 €" }, { name: "Aufblasbare Fotokabine", priceLabel: "69,00 €" }]
       ),
+    },
+    {
+      title: "6a · Erinnerung 4 Wochen vorher: WLAN fehlt noch → Hinweis + Router-Angebot (Fotospiegel/Fotobox, 360° Premium)",
+      mail: reminderMail(
+        sample,
+        business ? ["Foto-Layout auswählen", "WLAN der Location eintragen (oder mobilen WLAN-Router dazubuchen)"] : ["Dein Foto-Layout auswählen", "WLAN deiner Location eintragen (oder mobilen WLAN-Router dazubuchen)"],
+        [{ name: "XXL-LOVE Leuchtbuchstaben", priceLabel: "149,00 €" }],
+        null,
+        { needed: true, router: false, info: null }
+      ),
+    },
+    {
+      title: "6a · Erinnerung 4 Wochen vorher: Router schon gebucht",
+      mail: reminderMail(sample, [], [], null, { needed: true, router: true, info: null }),
     },
     {
       title: "6b · Erinnerung mit VisionBooth-Empfehlung (wenn Zusatz eingeschaltet)",

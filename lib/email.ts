@@ -1,4 +1,5 @@
 import "server-only";
+import { WIFI_PRICE, type WifiState } from "@/lib/wifi";
 import { followupLine, formatEuro, freeExtraInfo, packageFeatures } from "@/lib/catalog";
 import { formatDateGerman } from "@/lib/format";
 import { logMail } from "@/lib/mail-log";
@@ -349,7 +350,13 @@ export function declineMail(b: MailBooking, reason: string | null) {
 }
 
 /** Erinnerung ca. 4 Wochen vor dem Event (bei kurzfristigen Buchungen später): offene Schritte + passende Extras. */
-export function reminderMail(b: MailBooking, openSteps: string[], recs: { name: string; priceLabel: string }[], vbOffer: { price: number; list: number; promo?: string } | null = null) {
+export function reminderMail(
+  b: MailBooking,
+  openSteps: string[],
+  recs: { name: string; priceLabel: string }[],
+  vbOffer: { price: number; list: number; promo?: string } | null = null,
+  wifi: WifiState = { needed: false }
+) {
   const sie = isSie(b);
   const url = portalUrl();
   const date = formatDateGerman(b.event_date);
@@ -371,9 +378,30 @@ ${recs.map((r) => `<p style="margin:4px 0">${esc(r.name)} – <strong>${esc(r.pr
     : "";
   return {
     subject: sie ? `Noch ${span} bis zu Ihrem Event – ${b.booking_code}` : `Noch ${span} bis zu deinem Event! – ${b.booking_code}`,
-    html: layout(title, `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${steps}${codeBox(b)}${vbOffer ? vbOfferBlock(sie, vbOffer) : ""}${recHtml}`),
-    text: `${greeting(b)},\n\n${stripTags(intro)}\n${openSteps.map((s) => `- ${s}`).join("\n")}\n\nZugangscode: ${loginCode(b)}${url ? `\n${url}` : ""}${recs.length ? `\n\nNoch verfügbar:\n${recs.map((r) => `- ${r.name}: ${r.priceLabel}`).join("\n")}` : ""}\n\n${BRAND}`,
+    html: layout(title, `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${steps}${wifiBlock(sie, wifi)}${codeBox(b)}${vbOffer ? vbOfferBlock(sie, vbOffer) : ""}${recHtml}`),
+    text: `${greeting(b)},\n\n${stripTags(intro)}\n${openSteps.map((s) => `- ${s}`).join("\n")}${wifi.needed ? `\n\n${stripTags(wifiText(sie, wifi))}` : ""}\n\nZugangscode: ${loginCode(b)}${url ? `\n${url}` : ""}${recs.length ? `\n\nNoch verfügbar:\n${recs.map((r) => `- ${r.name}: ${r.priceLabel}`).join("\n")}` : ""}\n\n${BRAND}`,
   };
+}
+
+/** Erinnerungsmail: WLAN vor Ort (QR-Download) – Daten eintragen oder Router dazubuchen. */
+function wifiText(sie: boolean, w: Extract<WifiState, { needed: true }>): string {
+  if (w.router)
+    return sie
+      ? "<strong>📶 WLAN vor Ort:</strong> Unseren mobilen WLAN-Router haben Sie mitgebucht – um Internet für den Foto-Download per QR-Code müssen Sie sich nicht kümmern."
+      : "<strong>📶 WLAN vor Ort:</strong> Unser mobiler WLAN-Router ist dabei – um Internet für den Foto-Download per QR-Code musst du dich nicht kümmern.";
+  if (w.info)
+    return sie
+      ? `<strong>📶 WLAN vor Ort:</strong> Danke, die WLAN-Daten der Location liegen uns vor. Falls der Empfang am Aufstellort schwach ist, können Sie unseren mobilen WLAN-Router für ${esc(euro2(WIFI_PRICE))} im Kundenportal dazubuchen.`
+      : `<strong>📶 WLAN vor Ort:</strong> Danke, die WLAN-Daten deiner Location haben wir. Falls der Empfang am Aufstellort schwach ist, kannst du unseren mobilen WLAN-Router für ${esc(euro2(WIFI_PRICE))} im Kundenportal dazubuchen.`;
+  return sie
+    ? `<strong>📶 Wichtig: WLAN vor Ort.</strong> Damit Ihre Gäste die Fotos direkt per QR-Code aufs Handy laden können, brauchen wir am Aufstellort Internet. Bitte fragen Sie bei der Location nach WLAN-Name und Passwort und tragen Sie beides im Kundenportal ein.<br><br><strong>Kein WLAN vorhanden oder Empfang unsicher?</strong> Dann bringen wir unseren mobilen WLAN-Router mit – <strong>${esc(euro2(WIFI_PRICE))}</strong>, mit einem Klick im Kundenportal dazubuchbar.`
+    : `<strong>📶 Wichtig: WLAN vor Ort.</strong> Damit eure Gäste die Fotos direkt per QR-Code aufs Handy laden können, brauchen wir am Aufstellort Internet. Frag am besten bei deiner Location nach WLAN-Name und Passwort und trag beides im Kundenportal ein.<br><br><strong>Kein WLAN vorhanden oder Empfang unsicher?</strong> Dann bringen wir unseren mobilen WLAN-Router mit – <strong>${esc(euro2(WIFI_PRICE))}</strong>, mit einem Klick im Kundenportal dazubuchbar.`;
+}
+
+function wifiBlock(sie: boolean, w: WifiState): string {
+  if (!w.needed) return "";
+  const ok = w.router || !!w.info;
+  return `<div style="margin-top:18px;padding:16px;border-radius:12px;background:${ok ? "#f1f8f3" : "#fbf8f1"};border:1px solid ${ok ? "#cfe6d6" : "#ebdab3"};font-size:14px;line-height:1.6">${wifiText(sie, w)}</div>`;
 }
 
 /** Erinnerungsmail: Empfehlung „Jeder Gast wird zur Fotobox“ (VisionBooth als Zusatz im Portal). */
@@ -1029,7 +1057,7 @@ export function restTransferReminderMail(b: MailBooking, amount: number, dueDate
 }
 
 /** Selbstabholung: Erinnerung am Tag vor der Abholung – Zeit, Adresse, Rückgabe, ggf. Barbetrag. */
-export function pickupReminderMail(b: MailBooking, o: { devices: string; handover: string; ret: string | null; cash: number | null }) {
+export function pickupReminderMail(b: MailBooking, o: { devices: string; handover: string; ret: string | null; cash: number | null; wifi?: WifiState }) {
   const sie = isSie(b);
   const address = `${LANDLORD.street}, ${LANDLORD.zipCity}`;
   const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
@@ -1048,10 +1076,21 @@ export function pickupReminderMail(b: MailBooking, o: { devices: string; handove
   const outro = sie
     ? `Sie werden kurz eingewiesen – das dauert nur ein paar Minuten. Falls sich etwas verschiebt, rufen Sie uns gern an: ${esc(LANDLORD.phone)}.`
     : `Wir zeigen dir kurz, wie alles funktioniert – das dauert nur ein paar Minuten. Falls sich etwas verschiebt, ruf uns einfach an: ${esc(LANDLORD.phone)}.`;
+  const w = o.wifi;
+  const wifiLine = !w?.needed
+    ? ""
+    : w.router
+    ? sie
+      ? "📶 Den mobilen WLAN-Router bekommen Sie gleich mit – damit klappt der Foto-Download per QR-Code ohne WLAN der Location."
+      : "📶 Den mobilen WLAN-Router bekommst du gleich mit – damit klappt der Foto-Download per QR-Code auch ohne WLAN der Location."
+    : sie
+    ? "📶 Bitte halten Sie WLAN-Name und Passwort der Location bereit: Damit verbinden Sie das Gerät vor Ort für den Foto-Download per QR-Code – wir zeigen Ihnen bei der Übergabe, wie das geht."
+    : "📶 Bitte hab WLAN-Name und Passwort deiner Location parat: Damit verbindest du das Gerät vor Ort für den Foto-Download per QR-Code – wir zeigen dir bei der Abholung, wie das geht.";
+  const wifiHtml = wifiLine ? `<p style="margin:0 0 14px;padding:12px 14px;border-radius:10px;background:#fbf8f1;border:1px solid #ebdab3;font-size:14px;line-height:1.6">${esc(wifiLine)}</p>` : "";
   return {
     subject: sie ? `Morgen: Abholung ${o.devices} (${b.booking_code})` : `Morgen holst du ${o.devices} ab 📦`,
-    html: layout(sie ? "Erinnerung an die Abholung" : "Morgen ist Abholung", `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${table}<p style="color:#6f7882;font-size:13px;line-height:1.6">${outro}</p>`),
-    text: `${greeting(b)},\n\n${stripTags(intro)}\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${stripTags(outro)}\n\n${BRAND}`,
+    html: layout(sie ? "Erinnerung an die Abholung" : "Morgen ist Abholung", `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${table}${wifiHtml}<p style="color:#6f7882;font-size:13px;line-height:1.6">${outro}</p>`),
+    text: `${greeting(b)},\n\n${stripTags(intro)}\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}${wifiLine ? `\n\n${wifiLine}` : ""}\n\n${stripTags(outro)}\n\n${BRAND}`,
   };
 }
 

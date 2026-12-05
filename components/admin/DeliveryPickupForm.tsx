@@ -1,5 +1,6 @@
 "use client";
 
+import { wifiNeeded } from "@/lib/wifi";
 import { useFormState, useFormStatus } from "react-dom";
 import {
   updateDeliveryPickupInfo,
@@ -175,6 +176,22 @@ export function DeliveryPickupForm({ booking }: { booking: Booking }) {
           className="input-field text-sm"
         />
       </div>
+
+      {wifiNeeded(booking.inquiry_items, booking.product_type) && (
+        <div>
+          <label htmlFor="wifi_info" className="mb-1 block text-sm font-medium text-anthracite-600">
+            📶 WLAN der Location (Name &amp; Passwort)
+          </label>
+          <textarea
+            id="wifi_info"
+            name="wifi_info"
+            rows={2}
+            defaultValue={booking.wifi_info ?? ""}
+            placeholder="Vom Kunden im Portal eingetragen – oder hier ergänzen. Leer lassen, wenn der Router dabei ist."
+            className="input-field text-sm"
+          />
+        </div>
+      )}
 
       {state.error && (
         <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{state.error}</p>

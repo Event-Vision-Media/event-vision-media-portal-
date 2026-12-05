@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WIFI_EXTRA_NAME, wifiState } from "@/lib/wifi";
 import { requireBooking } from "@/lib/booking-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDateGerman } from "@/lib/format";
@@ -166,6 +167,11 @@ export default async function DashboardPage() {
     : null;
 
   const hasAudioGuestbook = bookingHasAudioGuestbook(booking.product_type, bookedExtraNames, booking.inquiry_items);
+  const wifi = wifiState(booking, bookedExtraNames);
+  const wifiExtraId =
+    wifi.needed && !wifi.router
+      ? ((await supabase.from("extras").select("id").eq("name", WIFI_EXTRA_NAME).eq("is_active", true).maybeSingle()).data?.id ?? null)
+      : null;
   // Foto-Spiel (Glücksrad): Kachel, sobald gebucht bzw. freigeschaltet
   const photoGameAcc = photoGameAccess(booking, bookedExtraNames, await getPhotoGame(booking.id).catch(() => null));
 
@@ -637,7 +643,7 @@ export default async function DashboardPage() {
         </div>
 
         <div className="mt-4 animate-fade-in-up" style={{ animationDelay: "220ms" }}>
-          <DeliveryPickupSection booking={booking} />
+          <DeliveryPickupSection booking={booking} wifi={wifi} wifiExtraId={wifiExtraId} />
         </div>
 
         {staff && (

@@ -1,4 +1,5 @@
 import "server-only";
+import { WIFI_EXTRA_NAME, wifiOpen, wifiState } from "@/lib/wifi";
 import { mediaStatus } from "@/lib/media-ready";
 import { staffUpsellFor } from "@/lib/staff-upsell";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -96,6 +97,12 @@ function mailLog(b: Booking, subject: string, reason: string): string {
   return `📧 Mail an ${b.customer_name || b.couple_names}${b.email ? ` (${b.email})` : ""}: „${subject}“ – ${reason}`;
 }
 
+/** Namen der nachgebuchten Extras (booking_extras) einer Buchung */
+async function bookedExtraNamesFor(bookingId: string): Promise<string[]> {
+  const { data } = await createAdminClient().from("booking_extras").select("extras(name)").eq("booking_id", bookingId);
+  return (data ?? []).map((e: any) => e.extras?.name).filter(Boolean);
+}
+
 /** Welche Schritte im Kundenportal sind für diese Buchung noch offen? */
 export async function openStepsFor(b: Booking): Promise<string[]> {
   const supabase = createAdminClient();
@@ -116,8 +123,9 @@ export async function openStepsFor(b: Booking): Promise<string[]> {
   if (hasPhotoDevice && !b.selected_home_screen_id) steps.push(sie ? "Startbildschirm auswählen" : "Deinen Startbildschirm auswählen");
   if (hasPhotoDevice && !b.selected_layout_id) steps.push(sie ? "Foto-Layout auswählen" : "Dein Foto-Layout auswählen");
 
-  const { data: extras } = await supabase.from("booking_extras").select("extras(name)").eq("booking_id", b.id);
-  const names = (extras ?? []).map((e: any) => e.extras?.name).filter(Boolean);
+  const names = await bookedExtraNamesFor(b.id);
+  if (wifiOpen(wifiState(b, names)))
+    steps.push(sie ? "WLAN der Location eintragen (oder mobilen WLAN-Router dazubuchen)" : "WLAN deiner Location eintragen (oder mobilen WLAN-Router dazubuchen)");
   if (bookingHasAudioGuestbook(b.product_type, names, b.inquiry_items)) {
     const { count } = await supabase
       .from("audio_guestbook_greetings")
@@ -205,6 +213,7 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
           handover: handoverText,
           ret: b.pickup_time_window || c?.return_window || null,
           cash,
+          wifi: wifiState(b, await bookedExtraNamesFor(b.id)),
         });
         sent = (await sendEmail({ to: b.email!, ...mail })).sent;
         if (sent) {
@@ -392,10 +401,14 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
     // 360° ohne Betreuung: Betreuung durch Personal als erste Empfehlung (Anfrage im Portal)
     const staff = staffUpsellFor(b);
     const staffRec = staff && !staff.requested ? [{ name: "Betreuung durch Personal für die 360° Video Booth", priceLabel: `${eur(staff.price)} für ${staff.includedHours} Std.` }] : [];
+    const wifi = wifiState(b, await bookedExtraNamesFor(b.id));
+    // Router steht im WLAN-Block – nicht doppelt bei den Empfehlungen
     const recs = [
       ...staffRec,
       ...(delivery && !staffRec.length ? [{ name: "Lieferung, Aufbau & Abholung durch uns", priceLabel: `+${delivery.price.toLocaleString("de-DE", { style: "currency", currency: "EUR" })}` }] : []),
-      ...(await getRecommendations(b, delivery || staffRec.length ? 1 : 2)).map((r) => ({ name: r.extra.name, priceLabel: r.priceLabel })),
+      ...(await getRecommendations(b, delivery || staffRec.length ? 1 : 2))
+        .filter((r) => !(wifi.needed && !wifi.router && r.extra.name === WIFI_EXTRA_NAME))
+        .map((r) => ({ name: r.extra.name, priceLabel: r.priceLabel })),
     ];
     let sent = false;
     if (!dryRun) {
@@ -408,7 +421,7 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
           ? { price: vbPrice(vbBase.price), list: vbBase.price, promo: `${vbPromo.label} −${vbPromo.percent} % · nur bis ${vbPromo.untilLabel}` }
           : vbBase
         : null;
-      const mail = reminderMail(toMailBooking(b), openSteps, recs, vbOffer);
+      const mail = reminderMail(toMailBooking(b), openSteps, recs, vbOffer, wifi);
       sent = (await sendEmail({ to: b.email!, ...mail })).sent;
       if (sent) {
         await supabase.from("bookings").update({ reminder_sent_at: new Date().toISOString() }).eq("id", b.id);

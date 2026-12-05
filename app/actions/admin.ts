@@ -789,6 +789,11 @@ export async function updateDeliveryPickupInfo(
   if (error) {
     return { error: "Angaben konnten nicht gespeichert werden." };
   }
+  // WLAN der Location (eigenes Update, damit Lieferdaten auch ohne SQL 0042 gespeichert werden)
+  if (formData.has("wifi_info")) {
+    const { error: wifiError } = await supabase.from("bookings").update({ wifi_info: field("wifi_info") }).eq("id", bookingId);
+    if (wifiError) return { error: "Lieferdaten gespeichert – WLAN noch nicht: bitte SQL 0042_wlan.sql einspielen." };
+  }
 
   revalidatePath("/admin/lieferung");
   revalidatePath("/admin/dashboard");

@@ -57,6 +57,8 @@ export interface Booking {
   pickup_contact_phone: string | null;
   access_notes: string | null;
   access_notes_updated_at: string | null;
+  /** WLAN der Location (Name & Passwort) – SQL 0042 */
+  wifi_info?: string | null;
   custom_login_code: string | null;
   access_code: string;
   lifecycle: BookingLifecycle;
