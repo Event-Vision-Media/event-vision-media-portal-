@@ -64,6 +64,8 @@ import { BookingInfoPanel } from "@/components/admin/BookingInfoPanel";
 import { loadBookingInfos } from "@/lib/admin-booking-info";
 import { Badge } from "@/components/ui/Badge";
 import { ReviewRequestButtons } from "@/components/admin/ReviewRequestButtons";
+import { ReviewReceivedButton } from "@/components/admin/ReviewReceivedButton";
+import { REVIEW_RECEIVED_EVENT } from "@/lib/review-received";
 import { reviewLink } from "@/lib/review-link";
 import { greetingLine, usesSie } from "@/lib/address";
 import { formatCurrencyEUR, formatDateGerman, formatDateTimeGerman } from "@/lib/format";
@@ -145,6 +147,9 @@ export default async function AdminBookingDetailPage(props: {
   const videoGallery = booking ? await getGalleryForBooking(booking.id) : null;
   const videoGalleryItems = videoGallery && !videoGallery.deleted_at ? await galleryItems(videoGallery.id) : [];
   const proofsPending = booking ? await pendingProofs(booking.id) : null;
+  const reviewReceivedAt: string | null = booking
+    ? ((await supabase.from("activity_log").select("created_at").eq("booking_id", booking.id).eq("event_type", REVIEW_RECEIVED_EVENT).order("created_at", { ascending: false }).limit(1)).data?.[0]?.created_at ?? null)
+    : null;
   const media = booking ? await mediaStatus(booking) : { photos: false, videos: false, audios: 0, galleryReady: false, photoBooked: false, videoBooked: false, audioBooked: false, informedAt: null };
   // 360°-Betreuung im Portal angefragt und noch nicht eingetragen
   const staffReq = (booking?.inquiry_items as { staffRequest?: StaffRequest | null } | null)?.staffRequest ?? null;
@@ -787,7 +792,12 @@ export default async function AdminBookingDetailPage(props: {
               <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-anthracite-400">
                 Google-Bewertung
               </p>
-              {booking.google_review_clicked_at ? (
+              {reviewReceivedAt ? (
+                <div className="space-y-0.5 text-xs">
+                  <Badge tone="success">Bewertung erhalten ✓</Badge>
+                  <p className="text-anthracite-400">markiert am {formatDateTimeGerman(reviewReceivedAt)} Uhr – keine weitere Bewertungsbitte</p>
+                </div>
+              ) : booking.google_review_clicked_at ? (
                 <div className="space-y-0.5 text-xs">
                   <Badge tone="success">Geklickt</Badge>
                   <p className="text-anthracite-400">
@@ -797,7 +807,7 @@ export default async function AdminBookingDetailPage(props: {
               ) : (
                 <Badge tone="neutral">Noch nicht geklickt</Badge>
               )}
-              {!booking.google_review_clicked_at && reviewLink(booking.id) && (
+              {!booking.google_review_clicked_at && !reviewReceivedAt && reviewLink(booking.id) && (
                 <>
                   <p className="mt-2 text-xs text-anthracite-500">
                     {booking.email
@@ -807,6 +817,7 @@ export default async function AdminBookingDetailPage(props: {
                   <ReviewRequestButtons phone={booking.phone} greeting={greetingLine(booking)} sie={usesSie(booking)} link={reviewLink(booking.id)!} />
                 </>
               )}
+              {(!booking.google_review_clicked_at || reviewReceivedAt) && <ReviewReceivedButton bookingId={booking.id} received={Boolean(reviewReceivedAt)} />}
             </div>
           </Card>
         </section>

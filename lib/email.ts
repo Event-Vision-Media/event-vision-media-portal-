@@ -423,7 +423,7 @@ function readyTexts(b: MailBooking, m: MediaReady) {
  * Nach dem Event: Fotos und/oder Audios sind da (je nach Buchung) plus Bitte um Bewertung.
  * informed = Kunde hat die „Ist da“-Info schon per Knopf bekommen → nur noch Danke + Bewertung.
  */
-export function followupMail(b: MailBooking, reviewUrl: string | null, m: MediaReady = { photos: true, audios: 0 }, informed = false) {
+export function followupMail(b: MailBooking, reviewUrl: string | null, m: MediaReady = { photos: true, audios: 0 }, informed = false, reviewed = false) {
   const sie = isSie(b);
   const url = portalUrl();
   const r = readyTexts(b, informed ? { photos: false, videos: false, audios: 0 } : m);
@@ -433,9 +433,14 @@ export function followupMail(b: MailBooking, reviewUrl: string | null, m: MediaR
       ? "Ihre Erinnerungen finden Sie weiterhin jederzeit im Kundenportal."
       : "Deine Erinnerungen findest du weiterhin jederzeit im Kundenportal."
     : "";
-  const ask = sie
+  const ask = reviewed
+    ? sie
+      ? "Und herzlichen Dank für Ihre Google-Bewertung – darüber haben wir uns sehr gefreut!"
+      : "Und danke dir für deine tolle Google-Bewertung – darüber haben wir uns riesig gefreut! 💛"
+    : sie
     ? "Hat Ihnen unser Service gefallen? Wir würden uns sehr über eine kurze Google-Bewertung freuen – das hilft uns als kleinem Unternehmen enorm."
     : "Hat es dir gefallen? Wir würden uns riesig über eine kurze Google-Bewertung freuen – das hilft uns als kleinem Unternehmen enorm. 💛";
+  if (reviewed) reviewUrl = null;
   const review = reviewUrl
     ? `<p style="margin:22px 0 0;text-align:center"><a href="${esc(reviewUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#16181c;color:#ffffff;text-decoration:none;font-weight:600">★★★★★ Bewertung schreiben</a></p>`
     : "";

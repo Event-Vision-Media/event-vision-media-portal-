@@ -1,4 +1,5 @@
 import "server-only";
+import { REVIEW_RECEIVED_EVENT } from "@/lib/review-received";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bookingHasAudioGuestbook } from "@/lib/audio-guestbook";
 import { bookingDevices } from "@/lib/audience";
@@ -155,17 +156,17 @@ export async function mailPlanFor(b: Booking): Promise<MailPlan> {
     const what = media.length > 1 ? `${media.slice(0, -1).join(", ")} & ${media[media.length - 1]}` : media[0];
     push(
       maxDate(today, add(event, GALLERY_UNLOCK_DAYS)),
-      what ? `Danke + ${what} + Bewertung` : "Danke + Bewertung",
+      `Danke${what ? ` + ${what}` : ""}${logged.has(REVIEW_RECEIVED_EVENT) ? " (Bewertung schon erhalten)" : " + Bewertung"}`,
       false,
       what ? `wartet bis zu 14 Tage, falls ${what} noch fehlen` : undefined
     );
   }
 
   // Bewertung: einmalige Erinnerung 7 Tage nach der Danke-Mail – nur wenn der Link noch nicht geöffnet wurde
-  if (!b.google_review_clicked_at && !logged.has("bewertung_erinnerung")) {
+  if (!b.google_review_clicked_at && !logged.has("bewertung_erinnerung") && !logged.has(REVIEW_RECEIVED_EVENT)) {
     const thanks = b.followup_sent_at ? b.followup_sent_at.slice(0, 10) : maxDate(today, add(event, GALLERY_UNLOCK_DAYS));
     const tracked = !b.followup_sent_at || b.followup_sent_at >= new Date(REVIEW_TRACKING_SINCE).toISOString();
-    if (tracked) push(maxDate(today, add(thanks, REVIEW_REMINDER_DAYS)), "Erinnerung Google-Bewertung", false, "entfällt, sobald der Bewertungs-Link geöffnet wurde");
+    if (tracked) push(maxDate(today, add(thanks, REVIEW_REMINDER_DAYS)), "Erinnerung Google-Bewertung", false, "entfällt, sobald der Bewertungs-Link geöffnet wurde oder „Hat schon bewertet“ markiert ist");
   }
 
   // Online-Galerie: Erinnerung vor dem Ablauf (mit Verlängerungs-Angebot)

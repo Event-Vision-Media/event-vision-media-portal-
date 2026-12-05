@@ -14,6 +14,7 @@ import { GALLERY_UNLOCK_DAYS, getAudioGreetingDeadline, type Booking } from "@/l
 import { deliveryUpsells } from "@/lib/delivery-upsell";
 import { vbAddonState } from "@/lib/vb-upsell";
 import { reviewLink } from "@/lib/review-link";
+import { REVIEW_RECEIVED_EVENT } from "@/lib/review-received";
 import { activeVbPromo, vbPrice } from "@/lib/vb-promo";
 import { usesSie } from "@/lib/address";
 import { gameTitle, namesFromBooking, occasionFromBooking } from "@/lib/guestbook-game";
@@ -567,6 +568,11 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
     .gte("event_date", addDays(-FOLLOWUP_MAX_AGE_DAYS))
     .limit(MAX_PER_RUN);
 
+  // Schon bei Google bewertet (im Admin markiert): keine Bewertungsbitte, keine Erinnerung
+  const reviewedIds = async (ids: string[]) =>
+    new Set(ids.length ? ((await supabase.from("activity_log").select("booking_id").eq("event_type", REVIEW_RECEIVED_EVENT).in("booking_id", ids)).data ?? []).map((r) => r.booking_id) : []);
+  const reviewedPast = await reviewedIds((past ?? []).map((b) => b.id));
+
   for (const b of (past ?? []) as Booking[]) {
     if (daysUntil(b.event_date) > -GALLERY_UNLOCK_DAYS || mailedToday.has(b.id)) continue;
     // Was liegt bereit? Fotos (Galerie-Link) und/oder Audios – nur das ankündigen, was gebucht und da ist
@@ -577,11 +583,12 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
     let sent = false;
     if (!dryRun) {
       // Bewertungs-Knopf über unseren Link – so sehen wir den Klick (für die Erinnerung)
-      const mail = followupMail(toMailBooking(b), reviewUrl ? reviewLink(b.id) ?? reviewUrl : null, { photos: media.photos, videos: media.videos, audios: media.audioBooked ? media.audios : 0 }, Boolean(media.informedAt));
+      const reviewed = reviewedPast.has(b.id);
+      const mail = followupMail(toMailBooking(b), reviewUrl ? reviewLink(b.id) ?? reviewUrl : null, { photos: media.photos, videos: media.videos, audios: media.audioBooked ? media.audios : 0 }, Boolean(media.informedAt), reviewed);
       sent = (await sendEmail({ to: b.email!, ...mail })).sent;
       if (sent) {
         await supabase.from("bookings").update({ followup_sent_at: new Date().toISOString() }).eq("id", b.id);
-        await logActivity(b.id, "nachher_mail", mailLog(b, mail.subject, `Event war am ${dateDE(b.event_date)}: ${media.informedAt ? "Danke" : [media.galleryReady && "Online-Galerie", media.audios && "Audio-Nachrichten"].filter(Boolean).join(" + ") || "Danke"}${reviewUrl ? " und Bitte um eine Google-Bewertung" : ""}.`));
+        await logActivity(b.id, "nachher_mail", mailLog(b, mail.subject, `Event war am ${dateDE(b.event_date)}: ${media.informedAt ? "Danke" : [media.galleryReady && "Online-Galerie", media.audios && "Audio-Nachrichten"].filter(Boolean).join(" + ") || "Danke"}${reviewedPast.has(b.id) ? " und Dank für die Google-Bewertung" : reviewUrl ? " und Bitte um eine Google-Bewertung" : ""}.`));
       }
     }
     if (sent || dryRun) mailedToday.add(b.id);
@@ -599,8 +606,9 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
       .lte("followup_sent_at", new Date(Date.now() - REVIEW_REMINDER_DAYS * 86_400_000).toISOString())
       .gte("followup_sent_at", new Date(Math.max(Date.now() - (REVIEW_REMINDER_DAYS + 14) * 86_400_000, Date.parse(REVIEW_TRACKING_SINCE))).toISOString())
       .limit(MAX_PER_RUN);
+    const reviewedLater = await reviewedIds((noReview ?? []).map((b) => b.id));
     for (const b of (noReview ?? []) as Booking[]) {
-      if (mailedToday.has(b.id)) continue;
+      if (mailedToday.has(b.id) || reviewedLater.has(b.id)) continue;
       const { count } = await supabase.from("activity_log").select("id", { count: "exact", head: true }).eq("booking_id", b.id).eq("event_type", "bewertung_erinnerung");
       if (count) continue;
       const link = reviewLink(b.id);
