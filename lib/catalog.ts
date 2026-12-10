@@ -418,15 +418,26 @@ export function withStaffHours<T extends { extras?: { id: string; name: string; 
 type OfferLine = { id: string; name: string; price: number; from?: boolean; listPrice?: number };
 
 export const OFFER_FREE_SUFFIX = " (laut Angebot inklusive)";
+/** Kombi-Vorteil: Lieferung des Audiogästebuchs gratis, wenn Fotospiegel/Fotobox dabei ist */
+export const OFFER_COMBO_SUFFIX = " (Kombi-Vorteil)";
+export const COMBO_EXTRA_ID = "audio-lieferung";
+
+/** Kombi-Vorteil möglich? Fotospiegel oder Fotobox + Audiogästebuch mit Lieferung. */
+export function comboEligible(products: string[], extraIds: string[]): boolean {
+  return (products.includes("spiegel") || products.includes("fotobox")) && products.includes("audio") && extraIds.includes(COMBO_EXTRA_ID);
+}
 
 /**
  * Laut Angebot geschenktes Extra? Dann Name ohne Zusatz und der eigentliche Preis
  * (für die Anzeige „~~69 €~~ inklusive“). Ältere Buchungen ohne listPrice: Katalogpreis.
  */
 export function freeExtraInfo(e: { id: string; name: string; price: number; listPrice?: number }): { name: string; listPrice: number } | null {
-  if (Number(e.price) !== 0 || !e.name.endsWith(OFFER_FREE_SUFFIX)) return null;
+  if (Number(e.price) !== 0) return null;
   const listPrice = e.listPrice ?? EXTRAS.find((x) => x.id === e.id)?.price ?? 0;
-  return listPrice > 0 ? { name: e.name.slice(0, -OFFER_FREE_SUFFIX.length), listPrice } : null;
+  if (listPrice <= 0) return null;
+  if (e.name.endsWith(OFFER_COMBO_SUFFIX)) return { name: `${e.name.slice(0, -OFFER_COMBO_SUFFIX.length)} · Kombi-Vorteil`, listPrice };
+  if (e.name.endsWith(OFFER_FREE_SUFFIX)) return { name: e.name.slice(0, -OFFER_FREE_SUFFIX.length), listPrice };
+  return null;
 }
 
 /**
@@ -436,14 +447,23 @@ export function freeExtraInfo(e: { id: string; name: string; price: number; list
  */
 export function applyOffer<T extends { extras?: OfferLine[]; packagesTotal?: number; total?: number; isFromPrice?: boolean }>(
   items: T,
-  offer: { number?: string | null; freeExtraIds?: string[]; travelIncluded?: boolean; adjustment?: { label: string; amount: number } | null; lines?: { label: string; amount: number }[] } | null | undefined
+  offer: { number?: string | null; freeExtraIds?: string[]; comboExtraIds?: string[]; travelIncluded?: boolean; adjustment?: { label: string; amount: number } | null; lines?: { label: string; amount: number }[] } | null | undefined
 ): T {
   if (!offer) return items;
   const free = new Set(offer.freeExtraIds ?? []);
+  const combo = new Set(offer.comboExtraIds ?? []);
   const suffix = OFFER_FREE_SUFFIX;
   const extras = (items.extras ?? [])
     .filter((e) => e.id !== "angebot" && !e.id.startsWith("angebot-") && !(offer.travelIncluded && e.id === "anfahrt"))
-    .map((e) => (free.has(e.id) ? { ...e, price: 0, from: false, listPrice: e.listPrice ?? (e.price > 0 ? e.price : undefined), name: e.name.endsWith(suffix) ? e.name : e.name + suffix } : { ...e, from: Boolean(e.from) }));
+    // Kombi-Vorteil wieder entfernt? Dann normaler Preis
+    .map((e) => (!combo.has(e.id) && e.name.endsWith(OFFER_COMBO_SUFFIX) && e.price === 0 && e.listPrice ? { ...e, price: e.listPrice, name: e.name.slice(0, -OFFER_COMBO_SUFFIX.length) } : e))
+    .map((e) =>
+      combo.has(e.id)
+        ? { ...e, price: 0, from: false, listPrice: e.listPrice ?? (e.price > 0 ? e.price : undefined), name: e.name.endsWith(OFFER_COMBO_SUFFIX) ? e.name : e.name + OFFER_COMBO_SUFFIX }
+        : free.has(e.id)
+        ? { ...e, price: 0, from: false, listPrice: e.listPrice ?? (e.price > 0 ? e.price : undefined), name: e.name.endsWith(suffix) ? e.name : e.name + suffix }
+        : { ...e, from: Boolean(e.from) }
+    );
   if (offer.adjustment && offer.adjustment.amount) {
     extras.push({ id: "angebot", name: offer.adjustment.label || `Anpassung laut Angebot${offer.number ? ` ${offer.number}` : ""}`, price: offer.adjustment.amount, from: false });
   }

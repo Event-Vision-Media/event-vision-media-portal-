@@ -386,6 +386,8 @@ export interface OfferTerms {
   number?: string | null;
   /** Extras, die laut Angebot inklusive sind (0 €). */
   freeExtraIds?: string[];
+  /** Kombi-Vorteil (0 €, z. B. Lieferung Audiogästebuch zusammen mit Fotospiegel/Fotobox). */
+  comboExtraIds?: string[];
   /** Anfahrt laut Angebot inklusive. */
   travelIncluded?: boolean;
   /** Preisanpassung laut Angebot (negativ = Nachlass). */

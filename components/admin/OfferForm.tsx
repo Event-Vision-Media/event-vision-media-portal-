@@ -1,9 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { previewOffer, sendOffer } from "@/app/actions/admin-offers";
+import { previewOffer, quoteOffer, sendOffer } from "@/app/actions/admin-offers";
 import { Button } from "@/components/ui/Button";
+import { COMBO_EXTRA_ID, EXTRAS, PACKAGES, PRODUCT_LABELS, comboEligible, includedExtraIds } from "@/lib/catalog";
+
+/** Aktuelle Auswahl der Anfrage (für „Gerät/Extra dazu“ und den Kombi-Vorteil) */
+export type OfferCurrent = { packages: { id: string; product: string }[]; extraIds: string[]; business: boolean; combo: boolean };
 
 const eur = (n: number) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR" });
 const toNum = (s: string) => Number(s.replace(",", "."));
@@ -20,6 +24,7 @@ export function OfferForm({
   lines,
   question,
   eventDate = null,
+  current,
   onDone,
 }: {
   bookingId: string;
@@ -30,8 +35,15 @@ export function OfferForm({
   question: string | null;
   /** Für kurzfristige Events kürzere Gültigkeit vorschlagen */
   eventDate?: string | null;
+  current?: OfferCurrent;
   onDone: () => void;
 }) {
+  const [addPackages, setAddPackages] = useState<string[]>([]);
+  const [addExtras, setAddExtras] = useState<string[]>([]);
+  const [combo, setCombo] = useState(Boolean(current?.combo));
+  const [pickPkg, setPickPkg] = useState("");
+  const [pickEx, setPickEx] = useState("");
+  const [quote, setQuote] = useState<{ total?: number; isFromPrice?: boolean; error?: string } | null>(null);
   const [message, setMessage] = useState("");
   const [rows, setRows] = useState<Row[]>(lines.length ? lines.map((l) => ({ label: l.label, amount: String(l.amount).replace(".", ",") })) : [{ label: "", amount: "" }]);
   // Kurzfristig (Event in weniger als 10 Tagen): 3 Tage Gültigkeit vorschlagen
@@ -44,13 +56,67 @@ export function OfferForm({
   const router = useRouter();
 
   const valid = rows.filter((r) => r.label.trim() && Number.isFinite(toNum(r.amount)) && toNum(r.amount) !== 0);
-  const total = Math.max(0, baseTotal + valid.reduce((s, r) => s + toNum(r.amount), 0));
   const set = (i: number, k: keyof Row, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+
+  // Was steht nach den Änderungen in der Anfrage?
+  const addedPk = addPackages.map((id) => PACKAGES.find((p) => p.id === id)!).filter(Boolean);
+  const products = [...(current?.packages ?? []).map((p) => p.product), ...addedPk.map((p) => p.product)];
+  const allExtraIds = [...(current?.extraIds ?? []), ...addExtras];
+  const bundled = includedExtraIds({ packages: [...(current?.packages ?? []), ...addedPk] });
+  const pkgChoices = current
+    ? PACKAGES.filter((p) => !products.includes(p.product) && (!p.businessOnly || current.business))
+    : [];
+  const extraChoices = current
+    ? EXTRAS.filter(
+        (e) =>
+          !allExtraIds.includes(e.id) &&
+          !bundled.has(e.id) &&
+          e.id !== "betreuung-stunde" &&
+          e.for.some((k) => products.includes(k)) &&
+          (!e.businessOnly || current.business) &&
+          (!e.privateOnly || !current.business)
+      )
+    : [];
+  const canCombo = comboEligible(products, allExtraIds);
+  const comboOn = combo && canCombo;
+  const comboPrice = EXTRAS.find((e) => e.id === COMBO_EXTRA_ID)?.price ?? 49;
+  const audioNoDelivery = products.includes("audio") && (products.includes("spiegel") || products.includes("fotobox")) && !allExtraIds.includes(COMBO_EXTRA_ID);
+  const payload = { message, lines: valid, days, addPackages, addExtras, combo: comboOn };
+
+  // Schätzung sofort, genauer Preis vom Server (Fahrt/Abholung, Pakete, Kombi)
+  const estimate = Math.max(
+    0,
+    baseTotal +
+      valid.reduce((s, r) => s + toNum(r.amount), 0) +
+      addedPk.reduce((s, p) => s + p.price, 0) +
+      addExtras.reduce((s, id) => s + (EXTRAS.find((e) => e.id === id)?.price ?? 0), 0) -
+      (comboOn && !current?.combo ? comboPrice : 0)
+  );
+  const changed = addPackages.length > 0 || addExtras.length > 0 || comboOn !== Boolean(current?.combo);
+  const linesKey = JSON.stringify(valid);
+  useEffect(() => {
+    if (!changed) {
+      setQuote(null);
+      return;
+    }
+    let alive = true;
+    const t = setTimeout(async () => {
+      const r = await quoteOffer(bookingId, { message: "", lines: valid, days, addPackages, addExtras, combo: comboOn });
+      if (alive) setQuote(r);
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookingId, addPackages.join(), addExtras.join(), comboOn, linesKey, changed]);
+  const total = changed && quote?.total != null ? quote.total : estimate;
+  const fromPrice = changed && quote?.isFromPrice != null ? quote.isFromPrice : isFromPrice;
 
   function submit() {
     setError(null);
     start(async () => {
-      const r = await sendOffer(bookingId, { message, lines: valid, days });
+      const r = await sendOffer(bookingId, payload);
       if (r.error) return setError(r.error);
       onDone();
       router.refresh();
@@ -60,7 +126,7 @@ export function OfferForm({
   function showPreview() {
     setError(null);
     startPreview(async () => {
-      const r = await previewOffer(bookingId, { message, lines: valid, days });
+      const r = await previewOffer(bookingId, payload);
       if (r.error || !r.html) return setError(r.error ?? "Vorschau konnte nicht erstellt werden.");
       setPreview({ subject: r.subject ?? "", html: r.html, to: r.to });
     });
@@ -121,6 +187,87 @@ export function OfferForm({
         />
       </div>
 
+      {current && (
+        <div className="space-y-3 rounded-lg bg-white p-3">
+          <p className="text-sm font-medium text-anthracite-700">
+            Gerät oder Extra dazu <span className="font-normal text-anthracite-400">(optional – wird richtig mitgebucht, inkl. Portal-Funktionen)</span>
+          </p>
+          {(addedPk.length > 0 || addExtras.length > 0) && (
+            <ul className="space-y-1 text-sm">
+              {addedPk.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-1.5 text-emerald-900">
+                  <span>+ {p.name}</span>
+                  <span className="flex items-center gap-2">
+                    {eur(p.price)}
+                    <button type="button" onClick={() => setAddPackages(addPackages.filter((x) => x !== p.id))} className="text-emerald-700 hover:text-emerald-900" aria-label={`${p.name} entfernen`}>✕</button>
+                  </span>
+                </li>
+              ))}
+              {addExtras.map((id) => {
+                const e = EXTRAS.find((x) => x.id === id)!;
+                const free = comboOn && id === COMBO_EXTRA_ID;
+                return (
+                  <li key={id} className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-1.5 text-emerald-900">
+                    <span>+ {e.name}</span>
+                    <span className="flex items-center gap-2">
+                      {free ? <><s className="text-emerald-700/60">{eur(e.price)}</s> 0 €</> : `${e.from ? "ab " : ""}${eur(e.price)}`}
+                      <button type="button" onClick={() => setAddExtras(addExtras.filter((x) => x !== id))} className="text-emerald-700 hover:text-emerald-900" aria-label={`${e.name} entfernen`}>✕</button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {pkgChoices.length > 0 && (
+              <div className="flex gap-2">
+                <select value={pickPkg} onChange={(e) => setPickPkg(e.target.value)} className="input-field flex-1 text-sm" aria-label="Gerät auswählen">
+                  <option value="">Gerät wählen …</option>
+                  {Array.from(new Set(pkgChoices.map((p) => p.product))).map((prod) => (
+                    <optgroup key={prod} label={PRODUCT_LABELS[prod as keyof typeof PRODUCT_LABELS] ?? prod}>
+                      {pkgChoices.filter((p) => p.product === prod).map((p) => (
+                        <option key={p.id} value={p.id}>{p.name} – {eur(p.price)}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <Button type="button" variant="secondary" disabled={!pickPkg} onClick={() => { setAddPackages([...addPackages, pickPkg]); setPickPkg(""); }}>+</Button>
+              </div>
+            )}
+            {extraChoices.length > 0 && (
+              <div className="flex gap-2">
+                <select value={pickEx} onChange={(e) => setPickEx(e.target.value)} className="input-field flex-1 text-sm" aria-label="Extra auswählen">
+                  <option value="">Extra wählen …</option>
+                  {extraChoices.map((e) => (
+                    <option key={e.id} value={e.id}>{e.name} – {e.from ? "ab " : ""}{eur(e.price)}</option>
+                  ))}
+                </select>
+                <Button type="button" variant="secondary" disabled={!pickEx} onClick={() => { setAddExtras([...addExtras, pickEx]); setPickEx(""); }}>+</Button>
+              </div>
+            )}
+          </div>
+          {audioNoDelivery && (
+            <button
+              type="button"
+              onClick={() => { setAddExtras([...addExtras, COMBO_EXTRA_ID]); setCombo(true); }}
+              className="text-left text-xs font-medium text-gold-700 hover:text-gold-800"
+            >
+              + Lieferung & Abholung Audiogästebuch dazu und als Kombi-Vorteil gratis
+            </button>
+          )}
+          {canCombo && (
+            <label className="flex items-start gap-2 rounded-lg border border-gold-200 bg-gold-50 px-3 py-2 text-sm text-anthracite-700">
+              <input type="checkbox" className="mt-1" checked={combo} onChange={(e) => setCombo(e.target.checked)} />
+              <span>
+                <span className="font-semibold text-anthracite-800">🎁 Kombi-Vorteil: Lieferung Audiogästebuch gratis</span>
+                <span className="block text-xs text-anthracite-500">Steht im Angebot, Vertrag und auf der Rechnung als „· Kombi-Vorteil“ mit 0 € (statt {eur(comboPrice)}).</span>
+              </span>
+            </label>
+          )}
+          {quote?.error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{quote.error}</p>}
+        </div>
+      )}
+
       <div>
         <p className="mb-1 text-sm font-medium text-anthracite-700">
           Zusätzliche Positionen <span className="font-normal text-anthracite-400">(optional, Minus = Nachlass)</span>
@@ -157,7 +304,7 @@ export function OfferForm({
         <div className="text-right">
           <p className="text-xs text-anthracite-400">Neuer Gesamtpreis</p>
           <p className="font-serif text-2xl font-semibold text-anthracite-800">
-            {isFromPrice ? "ab " : ""}
+            {fromPrice ? "ab " : ""}
             {eur(total)}
           </p>
         </div>
@@ -169,7 +316,7 @@ export function OfferForm({
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={pending} onClick={submit}>
+        <Button type="button" disabled={pending || Boolean(quote?.error)} onClick={submit}>
           {pending ? "Wird gesendet…" : "✉️ Angebot senden"}
         </Button>
         <Button type="button" variant="secondary" disabled={pending || loadingPreview} onClick={showPreview}>

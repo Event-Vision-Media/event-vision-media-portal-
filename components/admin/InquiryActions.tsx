@@ -4,11 +4,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmInquiry, declineInquiry } from "@/app/actions/admin-inquiries";
 import { Button } from "@/components/ui/Button";
-import { OfferForm } from "@/components/admin/OfferForm";
+import { OfferForm, type OfferCurrent } from "@/components/admin/OfferForm";
 import { resendOfferAction } from "@/app/actions/admin-offers";
 import { OfferWhatsAppButton } from "@/components/admin/OfferWhatsAppButton";
 
-type OfferProps = { baseTotal: number; isFromPrice: boolean; lines: { label: string; amount: number }[]; question: string | null; sent: boolean; eventDate?: string | null };
+type OfferProps = { baseTotal: number; isFromPrice: boolean; lines: { label: string; amount: number }[]; question: string | null; sent: boolean; eventDate?: string | null; current?: OfferCurrent };
 
 export function InquiryActions({
   bookingId,
@@ -94,7 +94,7 @@ export function InquiryActions({
       )}
 
       {offerOpen && offer && (
-        <OfferForm bookingId={bookingId} baseTotal={offer.baseTotal} isFromPrice={offer.isFromPrice} lines={offer.lines} question={offer.question} eventDate={offer.eventDate ?? null} onDone={() => setOfferOpen(false)} />
+        <OfferForm bookingId={bookingId} baseTotal={offer.baseTotal} isFromPrice={offer.isFromPrice} lines={offer.lines} question={offer.question} eventDate={offer.eventDate ?? null} current={offer.current} onDone={() => setOfferOpen(false)} />
       )}
 
       {declineOpen && (

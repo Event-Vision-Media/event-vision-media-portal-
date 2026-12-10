@@ -185,7 +185,7 @@ export default async function AdminInquiriesPage(props: { searchParams: Promise<
                       bookingId={b.id}
                       hasEmail={Boolean(b.email)}
                       whatsapp={offer && offer.status === "offen" && waNumber(b.phone) ? { number: waNumber(b.phone), text: offerWhatsAppText(b, offer, { changed: offer.version > 1 }) } : null}
-                      offer={items.packages?.length ? { baseTotal, isFromPrice: Boolean(items.isFromPrice), lines, question: offer?.status === "aenderung" && offer.customer_note ? `Änderungswunsch: ${offer.customer_note}` : b.inquiry_message ?? null, sent: Boolean(offer), eventDate: b.event_date } : null}
+                      offer={items.packages?.length ? { baseTotal, isFromPrice: Boolean(items.isFromPrice), lines, question: offer?.status === "aenderung" && offer.customer_note ? `Änderungswunsch: ${offer.customer_note}` : b.inquiry_message ?? null, sent: Boolean(offer), eventDate: b.event_date, current: { packages: (items.packages ?? []).map((p: any) => ({ id: p.id, product: p.product })), extraIds: (items.extras ?? []).map((e: any) => e.id), business: b.customer_type === "business", combo: Boolean(items.offer?.comboExtraIds?.length) } } : null}
                     />
                   ) : b.lifecycle === "abgelehnt" || b.lifecycle === "storniert" ? (
                     <BookingRowActions bookingId={b.id} />

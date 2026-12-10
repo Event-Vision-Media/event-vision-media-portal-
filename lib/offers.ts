@@ -5,7 +5,23 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/activity-log";
 import { addDays, todayBerlin } from "@/lib/calendar";
 import { confirmBooking, toMailBooking } from "@/lib/booking-confirm";
-import { applyOffer } from "@/lib/catalog";
+import {
+  COMBO_EXTRA_ID,
+  EXTRAS,
+  PACKAGES,
+  PRODUCT_LABELS,
+  STAFF_INCLUDED_HOURS,
+  applyOffer,
+  comboEligible,
+  formatEuro,
+  hasDelivery,
+  priceSelection,
+  staffFor,
+  withStaffHours,
+  type PickupId,
+} from "@/lib/catalog";
+import { checkDeviceAvailability } from "@/lib/inquiry-server";
+import { travelForAddress } from "@/lib/distance";
 import { formatDateGerman } from "@/lib/format";
 import { offerAdminMail, offerExpiredMail, offerMail, sendEmail, type OfferAdminEvent } from "@/lib/email";
 
@@ -84,10 +100,95 @@ export function cleanLines(raw: unknown): OfferLineInput[] {
     .slice(0, MAX_LINES);
 }
 
+/** Eingaben im Angebots-Formular */
+export interface OfferInput {
+  message: string;
+  lines: OfferLineInput[];
+  days: number;
+  /** Geräte-Pakete, die mit dem Angebot dazukommen (z. B. Audiogästebuch) */
+  addPackages?: string[];
+  /** Extras, die mit dem Angebot dazukommen (z. B. Lieferung Audiogästebuch) */
+  addExtras?: string[];
+  /** Kombi-Vorteil: Lieferung Audiogästebuch gratis */
+  combo?: boolean;
+}
+
+export function cleanOfferInput(raw: any): OfferInput {
+  const ids = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x).slice(0, 40)).filter(Boolean).slice(0, 8) : []);
+  return {
+    message: String(raw?.message ?? ""),
+    lines: cleanLines(raw?.lines),
+    days: Number(raw?.days),
+    addPackages: ids(raw?.addPackages),
+    addExtras: ids(raw?.addExtras),
+    combo: Boolean(raw?.combo),
+  };
+}
+
+/**
+ * Neue Positionen der Anfrage laut Angebot: Geräte/Extras dazu (neu berechnet wie im Kundenportal),
+ * Kombi-Vorteil und freie Positionen. Speichert nichts.
+ */
+export async function buildOfferItems(b: any, input: OfferInput): Promise<{ error?: string; items?: any; total?: number; isFromPrice?: boolean; added: string[] }> {
+  const items = b.inquiry_items ?? {};
+  const business = b.customer_type === "business";
+  const curPk: { id: string; product: string }[] = items.packages ?? [];
+  const curProducts = new Set(curPk.map((p) => p.product));
+  const curExtraIds: string[] = (items.extras ?? []).map((e: { id: string }) => e.id);
+
+  const addPk = Array.from(new Set(input.addPackages ?? []))
+    .map((id) => PACKAGES.find((p) => p.id === id))
+    .filter((p): p is (typeof PACKAGES)[number] => Boolean(p) && !curProducts.has(p!.product) && (!p!.businessOnly || business));
+  const addEx = Array.from(new Set(input.addExtras ?? [])).filter((id) => EXTRAS.some((e) => e.id === id) && !curExtraIds.includes(id));
+  const added: string[] = [];
+
+  let base = items;
+  if (addPk.length || addEx.length) {
+    const days = items.days ?? b.event_days ?? 1;
+    if (addPk.length) {
+      const { available, busy } = await checkDeviceAvailability(addPk.map((p) => p.product), b.event_date, days, b.id);
+      if (!available) return { error: `Am Termin schon vergeben: ${busy.map((k) => PRODUCT_LABELS[k]).join(", ")}.`, added };
+    }
+    const pkIds = [...curPk.map((p) => p.id), ...addPk.map((p) => p.id)];
+    const exIds = [...curExtraIds, ...addEx];
+    const newPk = pkIds.map((id) => PACKAGES.find((p) => p.id === id)!).filter(Boolean);
+    const delivered = hasDelivery(newPk, exIds);
+    const pickup = ((items.pickup as PickupId | null) ?? (delivered ? "folgetag" : null)) as PickupId | null;
+    const travel = items.travel ?? (delivered && b.location ? await travelForAddress(b.location) : null);
+    let repriced: any = priceSelection(pkIds, exIds, days, business, items.access ?? null, { pickup, travel });
+    // Bereits vereinbarte Betreuungsstunden bleiben erhalten
+    const st = staffFor({ ...repriced, staff: items.staff });
+    if (st && st.hours > STAFF_INCLUDED_HOURS) repriced = withStaffHours({ ...repriced, staff: items.staff }, st.hours);
+    const missing = [
+      ...addPk.filter((p) => !repriced.packages.some((x: { id: string }) => x.id === p.id)).map((p) => p.name),
+      ...addEx.filter((id) => !repriced.extras.some((x: { id: string }) => x.id === id)).map((id) => EXTRAS.find((e) => e.id === id)?.name ?? id),
+    ];
+    if (missing.length) return { error: `Passt nicht zu dieser Buchung: ${missing.join(", ")}.`, added };
+    base = { ...items, ...repriced, pickup, travel };
+    added.push(...addPk.map((p) => `${p.name} (${formatEuro(p.price)})`), ...addEx.map((id) => EXTRAS.find((e) => e.id === id)!.name));
+  }
+
+  const products = (base.packages ?? []).map((p: { product: string }) => p.product);
+  const extraIds = (base.extras ?? []).map((e: { id: string }) => e.id);
+  const combo = Boolean(input.combo) && comboEligible(products, extraIds);
+  if (input.combo && !combo) return { error: "Kombi-Vorteil geht nur mit Fotospiegel/Fotobox + Audiogästebuch mit Lieferung.", added };
+  const offerTerms = { ...(base.offer ?? {}), lines: input.lines, comboExtraIds: combo ? [COMBO_EXTRA_ID] : [] };
+  const priced = applyOffer(base, offerTerms);
+  return { items: { ...priced, offer: offerTerms }, total: priced.total, isFromPrice: Boolean(priced.isFromPrice), added };
+}
+
+/** Admin: Live-Gesamtpreis im Angebots-Formular (speichert nichts). */
+export async function quoteOfferTotal(bookingId: string, input: OfferInput): Promise<{ error?: string; total?: number; isFromPrice?: boolean }> {
+  const { data: b } = await createAdminClient().from("bookings").select("*").eq("id", bookingId).maybeSingle();
+  if (!b?.inquiry_items?.packages?.length) return { error: "Buchung nicht gefunden." };
+  const r = await buildOfferItems(b, input);
+  return r.error ? { error: r.error } : { total: r.total, isFromPrice: r.isFromPrice };
+}
+
 /** Admin: Angebot erstellen bzw. neue Version schicken. Positionen landen wie Extras in der Buchung. */
 export async function createOffer(
   bookingId: string,
-  input: { message: string; lines: OfferLineInput[]; days: number }
+  input: OfferInput
 ): Promise<{ error?: string; mailSent?: boolean; url?: string }> {
   const supabase = createAdminClient();
   const [{ data: b }, { count: signed }] = await Promise.all([
@@ -104,9 +205,10 @@ export async function createOffer(
   const days = (OFFER_VALID_DAYS as readonly number[]).includes(input.days) ? input.days : OFFER_DEFAULT_DAYS;
 
   // Positionen in die Buchung übernehmen – wie eine Preisanpassung, bleibt bei Neuberechnungen erhalten
-  const offerTerms = { ...(b.inquiry_items.offer ?? {}), lines: input.lines };
-  const priced = applyOffer(b.inquiry_items, offerTerms);
-  const items = { ...priced, offer: offerTerms };
+  const built = await buildOfferItems(b, input);
+  if (built.error) return { error: built.error };
+  const items = built.items;
+  const priced = { total: built.total };
   const { error: upErr } = await supabase.from("bookings").update({ inquiry_items: items, total_price: priced.total }).eq("id", bookingId);
   if (upErr) return { error: "Konnte nicht gespeichert werden." };
 
@@ -133,7 +235,7 @@ export async function createOffer(
   await logActivity(
     bookingId,
     "angebot_gesendet",
-    `Angebot${version > 1 ? ` (Version ${version})` : ""} gesendet – gültig bis ${formatDateGerman(validUntil)}${r.sent ? ` – 📧 an ${b.email}` : " (keine E-Mail verschickt)"}`
+    `Angebot${version > 1 ? ` (Version ${version})` : ""} gesendet – gültig bis ${formatDateGerman(validUntil)}${built.added.length ? ` – neu dazu: ${built.added.join(", ")}` : ""}${items.offer?.comboExtraIds?.length ? " – Kombi-Vorteil: Lieferung Audiogästebuch gratis" : ""}${r.sent ? ` – 📧 an ${b.email}` : " (keine E-Mail verschickt)"}`
   );
   revalidate();
   return { mailSent: r.sent, url };
@@ -170,7 +272,7 @@ export async function resendOffer(bookingId: string): Promise<{ error?: string; 
 /** Admin: Vorschau der Angebots-Mail – berechnet wie createOffer, speichert und sendet aber nichts. */
 export async function previewOfferMail(
   bookingId: string,
-  input: { message: string; lines: OfferLineInput[]; days: number }
+  input: OfferInput
 ): Promise<{ error?: string; subject?: string; html?: string; to?: string }> {
   const supabase = createAdminClient();
   const [{ data: b }, { data: prev }] = await Promise.all([
@@ -180,10 +282,9 @@ export async function previewOfferMail(
   if (!b) return { error: "Buchung nicht gefunden." };
   if (!b.inquiry_items?.packages?.length) return { error: "Nur für Anfragen mit Paketen." };
   const days = (OFFER_VALID_DAYS as readonly number[]).includes(input.days) ? input.days : OFFER_DEFAULT_DAYS;
-  const offerTerms = { ...(b.inquiry_items.offer ?? {}), lines: input.lines };
-  const priced = applyOffer(b.inquiry_items, offerTerms);
-  const items = { ...priced, offer: offerTerms };
-  const mb = { ...toMailBooking(b), inquiry_items: items, total_price: priced.total ?? null };
+  const built = await buildOfferItems(b, input);
+  if (built.error) return { error: built.error };
+  const mb = { ...toMailBooking(b), inquiry_items: built.items, total_price: built.total ?? null };
   const mail = offerMail(mb, {
     message: input.message.trim().slice(0, 3000),
     validUntil: addDays(todayBerlin(), days),
