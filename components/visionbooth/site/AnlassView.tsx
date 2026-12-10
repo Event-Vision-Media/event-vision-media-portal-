@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VbConsent, VbConsentLink } from "@/components/visionbooth/site/VbConsent";
 import { VbLogo } from "@/components/visionbooth/VbLogo";
 import { IconTile } from "./OccasionIcon";
 import { Reveal } from "./Reveal";
@@ -258,8 +259,10 @@ export function AnlassView({ page: p }: { page: AnlassPage }) {
           <a href="/vb/datenschutz" className="hover:text-white">Datenschutz</a>
           <a href="/vb/agb" className="hover:text-white">AGB</a>
           <a href="/vb/widerruf" className="hover:text-white">Widerruf</a>
+          <VbConsentLink className="hover:text-white" />
         </p>
       </footer>
+      <VbConsent />
     </main>
   );
 }

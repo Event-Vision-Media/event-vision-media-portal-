@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { VbConsent, VbPurchaseConversion } from "@/components/visionbooth/site/VbConsent";
 import Link from "next/link";
 import { fulfillOrder } from "@/lib/visionbooth-shop";
 import { LANDLORD } from "@/lib/contract";
@@ -35,6 +36,7 @@ export default async function VisionBoothThanksPage(props: { searchParams: Promi
               Jetzt gestalten &amp; QR-Code holen
             </a>
             <p className="mt-4 text-xs text-white/45">Tipp: Lege dir den Link als Lesezeichen an – damit verwaltest du alles bis nach dem Event.</p>
+            {res.order && (res.order.paid_cents ?? 0) > 0 && <VbPurchaseConversion value={(res.order.paid_cents ?? 0) / 100} orderId={res.order.id} />}
           </>
         ) : (
           <>
@@ -50,6 +52,7 @@ export default async function VisionBoothThanksPage(props: { searchParams: Promi
           </>
         )}
       </div>
+      <VbConsent />
     </main>
   );
 }

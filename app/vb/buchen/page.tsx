@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { VbConsent } from "@/components/visionbooth/site/VbConsent";
 import { VbLogo } from "@/components/visionbooth/VbLogo";
 import Link from "next/link";
 import { BookingFlow } from "@/components/visionbooth/site/BookingFlow";
@@ -28,6 +29,7 @@ export default async function VisionBoothBookingPage(props: { searchParams: Prom
       <div className="relative">
         <BookingFlow initialPlan={plan as VbPlanId | null} cancelled={Boolean(searchParams.abbruch)} testMode={stripeTestMode()} />
       </div>
+      <VbConsent />
     </main>
   );
 }

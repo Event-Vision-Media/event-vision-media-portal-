@@ -6,7 +6,7 @@ import { provisionVbEvent } from "@/lib/visionbooth-provision";
 import { getOccasion, getPlan } from "@/components/visionbooth/packages";
 import { vbPromoForOrder } from "@/lib/vb-promo";
 import { issueVbInvoice, type VbBilling } from "@/lib/visionbooth-invoice";
-import { sendEmail, vbAdminOrderMail } from "@/lib/email";
+import { sendEmail, vbAdminAlertMail, vbAdminOrderMail } from "@/lib/email";
 import { lexwareEnabled } from "@/lib/lexware";
 
 /** Rechnungsadresse aus der Stripe-Zahlung (customer_details) übernehmen. */
@@ -168,12 +168,19 @@ export async function fulfillOrder(sessionId: string): Promise<{ order: VbOrder 
   if ("error" in res) {
     await supabase.from("vb_orders").update({ status: "fehler" }).eq("id", order.id);
     console.error("VisionBooth-Bestellung einrichten:", order.id, res.error);
+    await alertAdmin(order, paidCents, "Einrichtung fehlgeschlagen", res.error);
     return { order, error: "Bezahlung ist angekommen, beim Einrichten gab es aber ein Problem. Wir melden uns sofort bei dir." };
   }
   await supabase.from("vb_orders").update({ status: "bezahlt", vb_event_id: res.id }).eq("id", order.id);
   // Rechnung über Lexware (nur wenn aktiviert) – Fehler blockieren die Einrichtung nicht
   // 0 € (100-%-Gutschein): keine Rechnung
-  if (paidCents > 0) await issueVbInvoice(order.id).catch((e) => console.error("VisionBooth-Rechnung:", e));
+  if (paidCents > 0 && lexwareEnabled()) {
+    const inv = await issueVbInvoice(order.id).catch((e) => ({ ok: false, skipped: false, error: String(e?.message ?? e) }));
+    if (!inv.ok && !inv.skipped) {
+      console.error("VisionBooth-Rechnung:", order.id, inv.error);
+      await alertAdmin(order, paidCents, "Rechnung konnte nicht erstellt werden", inv.error);
+    }
+  }
   // Info an dich (läuft nur hier, nach dem Sperren der Bestellung – also genau einmal)
   if (process.env.ADMIN_EMAIL) {
     const portal = (process.env.PORTAL_URL || "").replace(/\/$/, "");
@@ -197,6 +204,49 @@ export async function fulfillOrder(sessionId: string): Promise<{ order: VbOrder 
     }).catch((e) => console.error("VisionBooth-Info an Admin:", e));
   }
   return { order: { ...order, status: "bezahlt", vb_event_id: res.id }, manageUrl: res.manageUrl };
+}
+
+const ordersAdminUrl = () => `${(process.env.PORTAL_URL || "").replace(/\/$/, "")}/admin/visionbooth/bestellungen`;
+const orderNo = (id: string) => id.slice(0, 8).toUpperCase();
+
+/** Sofort-Warnung an dich, wenn bei einer bezahlten Bestellung etwas schiefgeht. Fehler hier blockieren nichts. */
+async function alertAdmin(order: VbOrder, paidCents: number, problem: string, detail?: string | null) {
+  if (!process.env.ADMIN_EMAIL) return;
+  await sendEmail({
+    to: process.env.ADMIN_EMAIL,
+    ...vbAdminAlertMail({ items: [{ title: order.title, email: order.email, paidEur: paidCents / 100, orderNo: orderNo(order.id), problem, detail }], adminUrl: ordersAdminUrl() }),
+  }).catch((e) => console.error("VisionBooth-Warnung an Admin:", e));
+}
+
+/**
+ * Täglicher Sicherheitscheck (Cron): bezahlte Bestellungen, die hängen geblieben sind –
+ * Einrichtung fehlgeschlagen, seit über 30 Min. „wird eingerichtet“ oder Rechnung fehlt trotz Lexware.
+ * Schickt eine Sammel-Mail, solange etwas offen ist.
+ */
+export async function checkVbOrders(dryRun = false): Promise<{ problems: { order: string; problem: string }[]; mailed: boolean }> {
+  const supabase = createAdminClient();
+  const { data } = await supabase
+    .from("vb_orders")
+    .select("id, title, email, status, paid_at, paid_cents, amount_cents, invoice_id, invoice_error")
+    .in("status", ["fehler", "wird_eingerichtet", "bezahlt"])
+    .order("paid_at", { ascending: false })
+    .limit(200);
+  const cutoff = Date.now() - 30 * 60_000;
+  const items: Parameters<typeof vbAdminAlertMail>[0]["items"] = [];
+  for (const o of (data ?? []) as any[]) {
+    const paid = o.paid_cents ?? o.amount_cents ?? 0;
+    let problem: string | null = null;
+    if (o.status === "fehler") problem = "Einrichtung fehlgeschlagen";
+    else if (o.status === "wird_eingerichtet" && (!o.paid_at || Date.parse(o.paid_at) < cutoff)) problem = "Einrichtung hängt seit über 30 Minuten";
+    else if (o.status === "bezahlt" && paid > 0 && lexwareEnabled() && !o.invoice_id && o.invoice_error && o.invoice_error !== "in_arbeit")
+      problem = "Rechnung fehlt";
+    if (problem) items.push({ title: o.title, email: o.email, paidEur: paid / 100, orderNo: orderNo(o.id), problem, detail: problem === "Rechnung fehlt" ? o.invoice_error : null });
+  }
+  let mailed = false;
+  if (items.length && !dryRun && process.env.ADMIN_EMAIL) {
+    mailed = (await sendEmail({ to: process.env.ADMIN_EMAIL, ...vbAdminAlertMail({ items, adminUrl: ordersAdminUrl(), daily: true }) })).sent;
+  }
+  return { problems: items.map((i) => ({ order: i.orderNo, problem: i.problem })), mailed };
 }
 
 async function manageUrlFor(eventId: string | null): Promise<string | undefined> {

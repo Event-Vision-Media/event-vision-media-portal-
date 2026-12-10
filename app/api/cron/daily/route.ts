@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { runJourneyMails } from "@/lib/journey-mails";
 import { cleanupVbPhotos } from "@/lib/visionbooth";
 import { runVbReminders } from "@/lib/visionbooth-reminders";
+import { checkVbOrders } from "@/lib/visionbooth-shop";
 import { runOfferJobs } from "@/lib/offers";
 import { cleanupExpiredGalleries } from "@/lib/event-gallery-server";
 
@@ -35,11 +36,16 @@ export async function GET(req: NextRequest) {
     console.error("VisionBooth-Erinnerungen fehlgeschlagen:", e);
     return [];
   });
+  // Bezahlte VisionBooth-Bestellungen mit Problem → Sammel-Warnung an dich
+  const visionboothOrders = await checkVbOrders(dryRun).catch((e) => {
+    console.error("VisionBooth-Bestellcheck fehlgeschlagen:", e);
+    return { problems: [], mailed: false };
+  });
   const offers = await runOfferJobs(dryRun);
   // Online-Galerien nach Ablauf (+1 Tag) samt Videos löschen
   const galleries = await cleanupExpiredGalleries(dryRun).catch((e) => {
     console.error("Galerie-Löschung fehlgeschlagen:", e);
     return [];
   });
-  return NextResponse.json({ ok: true, dryRun, ...result, ...offers, visionbooth, visionboothMails, galleries });
+  return NextResponse.json({ ok: true, dryRun, ...result, ...offers, visionbooth, visionboothMails, visionboothOrders, galleries });
 }

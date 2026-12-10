@@ -22,7 +22,7 @@ export function LegalPage({ title, intro, sections, children, version }: { title
         {intro && <p className="mt-3 text-white/65 print:text-black">{intro}</p>}
         <div className="mt-8 space-y-8 text-[15px] leading-relaxed text-white/80 print:text-black">
           {sections.map((s) => (
-            <section key={s.title}>
+            <section key={s.title} id={s.id} className="scroll-mt-6">
               <h2 className="text-lg font-bold text-white print:text-black">{s.title}</h2>
               {s.blocks.map((b, i) =>
                 typeof b === "string" ? (

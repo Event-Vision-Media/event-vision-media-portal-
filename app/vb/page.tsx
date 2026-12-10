@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { VbConsent, VbConsentLink } from "@/components/visionbooth/site/VbConsent";
 import { VB_TEMPLATES } from "@/components/visionbooth/templates";
 import { IconTile } from "@/components/visionbooth/site/OccasionIcon";
 import { VbLogo } from "@/components/visionbooth/VbLogo";
@@ -396,8 +397,10 @@ export default async function VisionBoothHome() {
           <a href="/vb/datenschutz" className="hover:text-white">Datenschutz</a>
           <a href="/vb/agb" className="hover:text-white">AGB</a>
           <a href="/vb/widerruf" className="hover:text-white">Widerruf</a>
+          <VbConsentLink className="hover:text-white" />
         </p>
       </footer>
+      <VbConsent />
     </main>
   );
 }

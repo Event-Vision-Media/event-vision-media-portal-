@@ -1568,6 +1568,28 @@ export function personalMail(b: MailBooking, subject: string, body: string, link
 }
 
 /** Für dich: neue VisionBooth-Buchung (online bezahlt bzw. per Gratis-Code) – nichts zu tun, nur zur Info. */
+/** Warn-Mail an dich: Bei VisionBooth-Bestellungen ist etwas schiefgelaufen (Einrichtung/Rechnung). */
+export function vbAdminAlertMail(o: { items: { title: string; email: string; paidEur: number; orderNo: string; problem: string; detail?: string | null }[]; adminUrl: string; daily?: boolean }) {
+  const n = o.items.length;
+  const subject = o.daily
+    ? `⚠️ VisionBooth: ${n} Bestellung${n === 1 ? "" : "en"} noch ungelöst`
+    : `⚠️ VisionBooth-Bestellung: ${o.items[0]?.problem ?? "Problem"} – ${o.items[0]?.title ?? ""}`;
+  const intro = o.daily
+    ? "Diese bezahlten VisionBooth-Bestellungen brauchen noch deine Hilfe (diese Mail kommt jeden Morgen, bis alles erledigt ist):"
+    : "Bei einer bezahlten VisionBooth-Bestellung ist etwas schiefgelaufen. Der Kunde hat bezahlt – bitte kümmere dich zeitnah darum und melde dich bei ihm.";
+  const block = (i: (typeof o.items)[number]) => `<div style="margin:12px 0;padding:14px;border-radius:12px;background:#fdf2f2;border:1px solid #f3c9c9;font-size:14px;line-height:1.6">
+<strong>${esc(i.problem)}</strong><br>${esc(i.title)} · Bestellung ${esc(i.orderNo)}<br>Kunde: ${esc(i.email)} · bezahlt ${esc(formatEuro(i.paidEur))}${i.detail ? `<br><span style="color:#6f7882;font-size:13px">Technisch: ${esc(i.detail)}</span>` : ""}</div>`;
+  return {
+    subject,
+    html: layout(
+      "VisionBooth: bitte prüfen",
+      `<p style="line-height:1.6">${esc(intro)}</p>${o.items.map(block).join("")}
+<p style="margin:20px 0;text-align:center"><a href="${esc(o.adminUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#a87731;color:#ffffff;text-decoration:none;font-weight:600">Bestellungen im Admin öffnen</a></p>`
+    ),
+    text: `${subject}\n\n${intro}\n\n${o.items.map((i) => `- ${i.problem}: ${i.title} (${i.orderNo}), ${i.email}, ${formatEuro(i.paidEur)}${i.detail ? ` – ${i.detail}` : ""}`).join("\n")}\n\n${o.adminUrl}`,
+  };
+}
+
 export function vbAdminOrderMail(o: {
   title: string;
   occasion: string;

@@ -7,9 +7,13 @@ export { VB_CONSENT_START } from "@/components/visionbooth/consent";
 // Bei inhaltlichen Änderungen VB_LEGAL_VERSION hochzählen – sie wird mit der Zustimmung gespeichert.
 
 export const VB_LEGAL_VERSION = "2026-11-22";
+/** Stand der Datenschutzerklärung (eigene Angabe, damit die AGB-Version unverändert bleibt) */
+export const VB_DATENSCHUTZ_VERSION = "2026-12-05";
 
 export type LegalBlock = string | { ul: string[] };
 export interface LegalSection {
+  /** Sprungmarke (#id), z. B. für „Mehr“ im Cookie-Hinweis */
+  id?: string;
   title: string;
   blocks: LegalBlock[];
 }
@@ -196,8 +200,16 @@ export const VB_DATENSCHUTZ: LegalSection[] = [
     title: "2. Worum es geht",
     blocks: [
       "Diese Erklärung gilt für die VisionBooth-Website, die Online-Buchung und den Kundenbereich. Was mit den Fotos und Angaben der Gäste in einer VisionBooth passiert, steht in den Datenschutzhinweisen für Gäste, die in jeder VisionBooth unter „Datenschutz“ verlinkt sind.",
-      "Wir setzen auf den VisionBooth-Seiten keine Werbe- oder Analyse-Cookies und kein Tracking ein.",
+      "Analyse-Cookies setzen wir nicht ein. Nur wenn du im Cookie-Hinweis zustimmst, nutzen wir das Conversion-Tracking von Google Ads (siehe Abschnitt 2b). In der VisionBooth selbst (Gäste-App, Galerie, Kundenbereich) gibt es kein Werbe-Tracking.",
       "Um zu sehen, wie die Seiten genutzt werden, zählen wir anonym, welche Schritte aufgerufen werden (z. B. Seite besucht, Buchung gestartet, Bezahlen geklickt) und über welche Art von Quelle Besucher kommen (z. B. Suchmaschine oder unsere Website fotobox-essen.com). Gespeichert werden nur Schritt, Quelle, aufgerufene Seite und Zeitpunkt – keine IP-Adresse, keine Kennung und nichts auf deinem Gerät. Ein Personenbezug ist damit nicht möglich.",
+    ],
+  },
+  {
+    id: "google-ads",
+    title: "2b. Google Ads Conversion-Tracking (nur mit Einwilligung)",
+    blocks: [
+      "Wenn du über eine Google-Anzeige zu uns kommst, möchten wir messen, ob daraus eine Buchung entsteht. Dafür nutzen wir – nur wenn du im Cookie-Hinweis zustimmst – das Conversion-Tracking von Google Ads (Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland). Dabei setzt Google ein Cookie, das die Klick-Kennung der Anzeige speichert, und nach einer erfolgreichen Buchung übermitteln wir an Google, dass eine Buchung stattgefunden hat, mit Betrag und einer Bestellnummer. Name, E-Mail-Adresse oder andere Buchungsangaben geben wir dabei nicht weiter. Personalisierte Werbung ist ausgeschaltet.",
+      "Google kann Daten dabei auch in die USA übermitteln; Google ist nach dem EU-US Data Privacy Framework zertifiziert. Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG). Du kannst sie jederzeit über „Cookie-Einstellungen“ unten auf der Startseite widerrufen. Ohne Einwilligung wird das Google-Tag gar nicht geladen. Deine Entscheidung merkt sich dein Browser lokal.",
     ],
   },
   {
