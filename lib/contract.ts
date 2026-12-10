@@ -107,7 +107,7 @@ export function isShortNotice(b: { event_date: string; confirmed_at?: string | n
 /** Mögliche Fristen für „Gesamtbetrag auf einmal“ (Tage vor der Veranstaltung). */
 export const FULL_PAYMENT_DAYS = [7, 14] as const;
 
-type PaymentAgreement = { payment?: { full?: boolean; dueDays?: number; after?: boolean; deposit?: number } | null };
+type PaymentAgreement = { payment?: { full?: boolean; dueDays?: number; after?: boolean; deposit?: number; cash?: boolean } | null };
 
 /** Individuell vereinbarte Anzahlung in € (z. B. Bestandsbuchung, bei der schon ein anderer Betrag angezahlt wurde). */
 export function agreedDeposit(b: { inquiry_items?: PaymentAgreement | null } | null | undefined): number | null {
@@ -429,7 +429,7 @@ export function buildContract({ booking, bookedExtraNames, laterExtras, portalFe
           shippedOnly
             ? `per Überweisung vor dem Versand, spätestens ${dueDays} Tage vor der Veranstaltung. Hierzu erhält der Mieter eine Rechnung.`
             : renter?.rest_payment_method === "bar"
-              ? `in bar bei ${delivered.length ? "Lieferung" : "Abholung"} bzw. Übergabe der Mietsache (vom Mieter so gewählt). Der Mieter erhält hierüber eine Rechnung mit Zahlungsvermerk.`
+              ? `in bar bei ${delivered.length ? "Lieferung" : "Abholung"} bzw. Übergabe der Mietsache (${booking.inquiry_items?.payment?.cash ? "so vereinbart" : "vom Mieter so gewählt"}). Der Mieter erhält hierüber eine Rechnung mit Zahlungsvermerk.`
               : renter?.rest_payment_method === "ueberweisung"
                 ? `per Überweisung spätestens ${dueDays} Tage vor der Veranstaltung (vom Mieter so gewählt). Hierzu erhält der Mieter eine Rechnung.`
                 : `per Überweisung spätestens ${dueDays} Tage vor der Veranstaltung oder in bar bei ${delivered.length ? "Lieferung" : "Abholung"} bzw. Übergabe. Hierzu erhält der Mieter eine Rechnung.`,

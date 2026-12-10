@@ -469,7 +469,9 @@ export default async function AdminBookingDetailPage(props: {
         {payment && (
           <PaymentTermsCard
             bookingId={booking.id}
-            current={agreedDeposit(booking) != null ? "deposit" : booking.inquiry_items?.payment?.full ? `${fullPaymentTerms(booking)!.after ? "after" : "full"}${fullPaymentTerms(booking)!.dueDays}` : "standard"}
+            current={agreedDeposit(booking) != null ? "deposit" : booking.inquiry_items?.payment?.cash ? "cash" : booking.inquiry_items?.payment?.full ? `${fullPaymentTerms(booking)!.after ? "after" : "full"}${fullPaymentTerms(booking)!.dueDays}` : "standard"}
+            cashPossible={booking.customer_type !== "business" && !payment.shippingOnly}
+            pickupOnly={payment.pickupOnly}
             locked={contract ? "Der Mietvertrag ist schon unterschrieben – die Zahlungsbedingungen stehen darin fest." : booking.rest_paid_at ? "Der Restbetrag ist schon abgehakt." : null}
             depositAmount={agreedDeposit(booking)}
             depositPaid={Boolean(booking.deposit_paid_at)}

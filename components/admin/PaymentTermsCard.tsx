@@ -13,9 +13,11 @@ export function PaymentTermsCard({
   shortNotice,
   depositAmount,
   depositPaid,
+  cashPossible = true,
+  pickupOnly = false,
 }: {
   bookingId: string;
-  /** "standard" | "full7" | "full14" | "after7" | "after14" */
+  /** "standard" | "full7" | "full14" | "cash" | "after7" | "after14" | "deposit" */
   current: string;
   /** Grund, warum nicht mehr änderbar (Vertrag unterschrieben / schon bezahlt) */
   locked: string | null;
@@ -23,6 +25,10 @@ export function PaymentTermsCard({
   /** Aktuelle individuelle Anzahlung (falls gesetzt) */
   depositAmount: number | null;
   depositPaid: boolean;
+  /** Barzahlung möglich (Privatkunde, kein reiner Versand) */
+  cashPossible?: boolean;
+  /** Selbstabholung statt Lieferung (für den Text „bei Abholung“) */
+  pickupOnly?: boolean;
 }) {
   const [mode, setMode] = useState(current);
   const [amount, setAmount] = useState(depositAmount != null ? String(depositAmount).replace(".", ",") : "");
@@ -49,6 +55,9 @@ export function PaymentTermsCard({
     { id: "standard", label: "Anzahlung + Restbetrag", hint: "Standard: 20 % Anzahlung nach Vertrag, Rest 14 Tage vorher oder bar" },
     { id: "full14", label: "Gesamtbetrag auf einmal – 14 Tage vorher", hint: "Keine Anzahlung, eine Rechnung über alles" },
     { id: "full7", label: "Gesamtbetrag auf einmal – 7 Tage vorher", hint: "Keine Anzahlung, eine Rechnung über alles" },
+    ...(cashPossible
+      ? [{ id: "cash", label: `Gesamtbetrag bar bei ${pickupOnly ? "Abholung" : "Lieferung"}`, hint: `Keine Anzahlung – im Mietvertrag ist „Bar bei ${pickupOnly ? "Abholung" : "Lieferung"}“ vorausgewählt, 1–2 Tage vorher kommt der Hinweis zur Barzahlung` }]
+      : []),
     { id: "after14", label: "Rechnung nach der Veranstaltung – zahlbar in 14 Tagen", hint: "Z. B. Städte/Behörden: keine Anzahlung, keine Zahlungserinnerung vor dem Event" },
     { id: "after7", label: "Rechnung nach der Veranstaltung – zahlbar in 7 Tagen", hint: "Keine Anzahlung, keine Zahlungserinnerung vor dem Event" },
     { id: "deposit", label: "Individuelle Anzahlung", hint: "Eigener Betrag, z. B. wenn schon vor dem Portal etwas angezahlt wurde – Rest wie gewohnt 14 Tage vorher oder bar" },
