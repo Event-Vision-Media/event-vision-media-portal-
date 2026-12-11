@@ -64,7 +64,7 @@ export function VbConsent() {
     if (!vbAdsActive()) return;
     const c = vbConsent();
     if (c === "granted") loadTag();
-    else if (!c) setOpen(true);
+    else if (!c && !/(datenschutz|impressum|agb|widerruf)/.test(location.pathname)) setOpen(true);
     const reopen = () => setOpen(true);
     window.addEventListener(OPEN_EVENT, reopen);
     return () => window.removeEventListener(OPEN_EVENT, reopen);
@@ -84,20 +84,31 @@ export function VbConsent() {
     else if (loaded) location.reload(); // Widerruf: Google-Tag aus der laufenden Seite entfernen
   };
 
+  // Fenster mittig (Handy: Karte unten), Seite dahinter abgedunkelt – zwei gleich große Knöpfe
+  useEffect(() => {
+    document.documentElement.style.overflow = open ? "hidden" : "";
+    return () => {
+      document.documentElement.style.overflow = "";
+    };
+  }, [open]);
+
   if (!open) return null;
   return (
-    <div role="dialog" aria-live="polite" aria-label="Cookie-Einstellungen" className="fixed inset-x-3 bottom-3 z-[60] mx-auto max-w-xl rounded-2xl border border-white/15 bg-[#141418]/95 p-4 text-[13.5px] leading-relaxed text-white/80 shadow-2xl backdrop-blur sm:bottom-5">
-      <p>
-        🍪 Hilfst du uns kurz? Mit deinem OK sieht Google, welche Anzeige dich zu uns gebracht hat. Personalisierte Werbung gibt es dadurch nicht.{" "}
-        <a href="/vb/datenschutz#google-ads" className="underline underline-offset-2 hover:text-white">Mehr</a>
-      </p>
-      <div className="mt-3 flex justify-end gap-2">
-        <button type="button" onClick={() => decide("denied")} className="rounded-full border border-white/20 px-5 py-2 font-semibold text-white/80 hover:text-white">
-          Nein
-        </button>
-        <button type="button" onClick={() => decide("granted")} className="vb-btn rounded-full px-6 py-2 font-bold">
-          OK
-        </button>
+    <div role="dialog" aria-modal="true" aria-labelledby="vb-consent-title" className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 p-3 backdrop-blur-[3px] sm:items-center sm:p-6">
+      <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#141418] p-5 text-[14.5px] leading-relaxed text-white/80 shadow-2xl sm:p-6">
+        <p id="vb-consent-title" className="vb-display mb-2 text-xl font-semibold text-white">🍪 Kurze Frage, bevor es losgeht</p>
+        <p>
+          Dürfen wir Google mitteilen, über welche Anzeige du zu uns gekommen bist? So zeigen wir unsere Werbung den richtigen Leuten. Personalisierte Werbung gibt es dadurch nicht, und die Seite funktioniert in beiden Fällen gleich.{" "}
+          <a href="/vb/datenschutz#google-ads" className="underline underline-offset-2 hover:text-white">Mehr erfahren</a>
+        </p>
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <button type="button" onClick={() => decide("denied")} className="rounded-full border border-white/25 py-3 font-semibold text-white/90 hover:text-white">
+            Ablehnen
+          </button>
+          <button type="button" onClick={() => decide("granted")} className="vb-btn rounded-full py-3 font-bold">
+            Akzeptieren
+          </button>
+        </div>
       </div>
     </div>
   );
