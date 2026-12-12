@@ -11,7 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { loadVbEventByToken, vbClosedReason, vbDeleteAfter, vbGuestUrl, vbProbeKey, VB_BUCKET } from "@/lib/visionbooth";
 import { getTemplate } from "@/components/visionbooth/templates";
-import { deleteVbPhotoByCustomer, setVbPhotoHiddenByCustomer, updateVbChallenges, updateVbDesign, updateVbGuestbook, updateVbLeads, updateVbReveal, updateVbWheel } from "@/app/actions/vb-customer";
+import { deleteVbPhotoByCustomer, setVbPhotoHiddenByCustomer, toggleVbGame, updateVbChallenges, updateVbDesign, updateVbGuestbook, updateVbLeads, updateVbReveal, updateVbWheel } from "@/app/actions/vb-customer";
 import { VbRevealEditor } from "@/components/visionbooth/customer/VbRevealEditor";
 import { parseReveal } from "@/components/visionbooth/reveal";
 import { VbLeadsEditor } from "@/components/visionbooth/customer/VbLeadsEditor";
@@ -28,6 +28,8 @@ import { relevantGames } from "@/components/visionbooth/packages";
 import { VbAppBar } from "@/components/visionbooth/customer/VbAppBar";
 import { VbFramePreview } from "@/components/visionbooth/customer/VbFramePreview";
 import { VbOpenOnHash } from "@/components/visionbooth/customer/VbOpenOnHash";
+import { VbGameSwitch } from "@/components/visionbooth/customer/VbGameSwitch";
+import { vbBoard } from "@/lib/visionbooth-board";
 
 export const dynamic = "force-dynamic";
 
@@ -142,75 +144,169 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
     </div>
   );
 
-  // Spiele (Inhalt des Bereichs „Spiele“): passend zum Anlass oben, der Rest eingeklappt
+  // Spiele: nur was zum Anlass passt (oder schon an ist) – je Spiel ein Schalter, Einstellungen eingeklappt
   const games = (() => {
-    const missions = () => (
-      <section key="m" className={box}>
-        <Step icon="target" title="Foto-Missionen & Bestenliste" hint="Foto-Aufgaben mit Punkten – jeder sieht seine Punkte und die Bestenliste direkt auf dem Handy." how={GAME_HOW.missions} />
-        <div className="mt-5">
-          <VbChallengesEditor action={updateVbChallenges.bind(null, params.token)} initial={parseChallenges(event.challenges)} galleryEnabled={event.gallery_enabled} />
-        </div>
-      </section>
-    );
-    const wheel = () => (
-      <section key="w" className={box}>
-        <Step icon="wheel" title="Foto-Glücksrad" hint="Gäste drehen am Rad und bekommen eine lustige Foto-Aufgabe – spontan und ohne Punkte." how={GAME_HOW.wheel} />
-        <div className="mt-5">
-          <VbWheelEditor action={updateVbWheel.bind(null, params.token)} initial={parseWheel(event.wheel)} defaults={wheelDefaultFor(event.occasion)} />
-        </div>
-      </section>
-    );
-    const guestbook = () => (
-      <section key="g" className={box}>
-        <Step icon="heart" title="Gästebuch-Grüße" hint="Gäste schreiben zum Foto einen kurzen Gruß – am Ende habt ihr ein Gästebuch mit Fotos zum Drucken." how={GAME_HOW.guestbook} />
-        <div className="mt-5">
-          <VbGuestbookEditor action={updateVbGuestbook.bind(null, params.token)} enabled={Boolean(event.guestbook)} galleryEnabled={event.gallery_enabled} greetings={greetings} total={greetTotal ?? 0} bookUrl={`/vb/verwalten/${params.token}/gaestebuch`} />
-        </div>
-      </section>
-    );
-    const reveal = () => (
-      <section key="r" className={box}>
-        <Step icon="babyparty" title="Tippspiel / Gender Reveal" hint="Junge oder Mädchen? Gäste tippen auf dem Handy, ihr löst live auf." how={GAME_HOW.reveal} />
-        <div className="mt-5">
-          <VbRevealEditor action={updateVbReveal.bind(null, params.token)} initial={parseReveal(event.reveal)} counts={tips} />
-        </div>
-      </section>
-    );
-    const leads = () => (
-      <section key="l" className={box}>
-        <Step icon="gift" title="Kontakte & Gewinnspiel" hint="Für Firmen-Events: Gäste tragen sich freiwillig ein – ihr bekommt die Kontakte als CSV." how={GAME_HOW.leads} />
-        <div className="mt-5">
-          <VbLeadsEditor action={updateVbLeads.bind(null, params.token)} initial={parseLeadConfig(event.leads)} count={leadCount} csvUrl={`/api/vb/verwalten/${params.token}/kontakte`} />
-        </div>
-      </section>
-    );
-    const items = [
-      { key: "missions", label: "Missionen", top: fit.missions || parseChallenges(event.challenges).length > 0, render: missions },
-      { key: "wheel", label: "Glücksrad", top: Boolean(fit.wheel) || parseWheel(event.wheel).enabled, render: wheel },
-      { key: "guestbook", label: "Gästebuch", top: Boolean(fit.guestbook) || Boolean(event.guestbook) || (greetTotal ?? 0) > 0, render: guestbook },
-      { key: "leads", label: "Gewinnspiel", top: fit.leads || parseLeadConfig(event.leads).enabled, render: leads },
-      { key: "reveal", label: "Tippspiel", top: fit.reveal || parseReveal(event.reveal).enabled, render: reveal },
+    const on = {
+      missions: parseChallenges(event.challenges).length > 0,
+      wheel: parseWheel(event.wheel).enabled,
+      guestbook: Boolean(event.guestbook),
+      reveal: parseReveal(event.reveal).enabled,
+      leads: parseLeadConfig(event.leads).enabled,
+    };
+    const items: { key: keyof typeof on; icon: LineIconName; title: string; hint: string; how?: { title: string; steps: string[] }; edit: string; show: boolean; editor: React.ReactNode }[] = [
+      {
+        key: "missions",
+        icon: "target",
+        title: "Foto-Missionen",
+        hint: "Kleine Foto-Aufgaben mit Punkten. Jeder sieht seine Punkte und die Bestenliste direkt auf dem Handy.",
+        how: GAME_HOW.missions,
+        edit: "Aufgaben anpassen",
+        show: fit.missions || on.missions,
+        editor: <VbChallengesEditor embedded action={updateVbChallenges.bind(null, params.token)} initial={parseChallenges(event.challenges)} galleryEnabled={event.gallery_enabled} />,
+      },
+      {
+        key: "wheel",
+        icon: "wheel",
+        title: "Foto-Glücksrad",
+        hint: "Am Handy drehen, lustige Foto-Aufgabe bekommen, abdrücken – spontan und ohne Punkte.",
+        how: GAME_HOW.wheel,
+        edit: "Aufgaben anpassen",
+        show: Boolean(fit.wheel) || on.wheel,
+        editor: <VbWheelEditor embedded action={updateVbWheel.bind(null, params.token)} initial={parseWheel(event.wheel)} defaults={wheelDefaultFor(event.occasion)} />,
+      },
+      {
+        key: "guestbook",
+        icon: "heart",
+        title: "Gästebuch-Grüße",
+        hint: "Gäste schreiben zum Foto einen kurzen Gruß – am Ende habt ihr ein Gästebuch mit Fotos.",
+        how: GAME_HOW.guestbook,
+        edit: (greetTotal ?? 0) > 0 ? `${greetTotal} ${greetTotal === 1 ? "Gruß" : "Grüße"} ansehen` : "Grüße ansehen",
+        show: Boolean(fit.guestbook) || on.guestbook || (greetTotal ?? 0) > 0,
+        editor: <VbGuestbookEditor embedded action={updateVbGuestbook.bind(null, params.token)} enabled={on.guestbook} galleryEnabled={event.gallery_enabled} greetings={greetings} total={greetTotal ?? 0} bookUrl={`/vb/verwalten/${params.token}/gaestebuch`} />,
+      },
+      {
+        key: "reveal",
+        icon: "babyparty",
+        title: "Gender-Reveal-Tippspiel",
+        hint: "Junge oder Mädchen? Gäste tippen auf dem Handy – ihr löst live auf.",
+        how: GAME_HOW.reveal,
+        edit: "Texte & Auflösen",
+        show: fit.reveal || on.reveal,
+        editor: <VbRevealEditor embedded action={updateVbReveal.bind(null, params.token)} initial={parseReveal(event.reveal)} counts={tips} />,
+      },
+      {
+        key: "leads",
+        icon: "gift",
+        title: "Gewinnspiel / Kontakte",
+        hint: "Gäste tragen sich freiwillig ein – ihr bekommt die Kontakte als Liste.",
+        how: GAME_HOW.leads,
+        edit: "Texte & Kontakte",
+        show: fit.leads || on.leads,
+        editor: <VbLeadsEditor embedded action={updateVbLeads.bind(null, params.token)} initial={parseLeadConfig(event.leads)} count={leadCount} csvUrl={`/api/vb/verwalten/${params.token}/kontakte`} />,
+      },
     ];
-    const top = items.filter((i) => i.top);
-    const more = items.filter((i) => !i.top);
     return (
-      <div className="space-y-4">
-        {top.map((i) => i.render())}
-        {more.length > 0 && (
-          <details className={`group ${box}`}>
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-white">
-              <span>
-                Weitere Spiele
-                <span className="mt-0.5 block text-xs font-normal text-white/50">{more.map((i) => i.label).join(" · ")}</span>
-              </span>
-              <span className="text-xl text-white/40 transition group-open:rotate-45">+</span>
-            </summary>
-            <div className="mt-4 space-y-4">{more.map((i) => i.render())}</div>
-          </details>
-        )}
+      <div className="space-y-3">
+        {items
+          .filter((i) => i.show)
+          .map((i) => (
+            <section key={i.key} className="rounded-2xl border border-white/10 bg-white/[0.025] p-4">
+              <div className="flex items-center gap-3">
+                <span className="vbx-tile flex h-10 w-10 flex-none items-center justify-center rounded-xl">
+                  <OccasionIcon id={i.icon} className="h-5 w-5" />
+                </span>
+                <h3 className="min-w-0 flex-1 text-[16px] font-semibold leading-tight text-white">{i.title}</h3>
+                <VbGameSwitch key={`${i.key}-${on[i.key]}`} on={on[i.key]} label={i.title} toggle={toggleVbGame.bind(null, params.token, i.key)} />
+              </div>
+              <p className="mt-2 text-[13px] leading-snug text-white/60">{i.hint}</p>
+              {on[i.key] && (
+                <details className="group/edit mt-4 border-t border-white/10 pt-3">
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-[13px] font-semibold text-[color:var(--vbx-gold)]">
+                    {i.edit}
+                    <span className="text-lg text-white/40 transition group-open/edit:rotate-45">+</span>
+                  </summary>
+                  <div className="mt-4 space-y-4">
+                    {i.how && (
+                      <ol className="list-decimal space-y-1 pl-4 text-[13px] text-white/65">
+                        {i.how.steps.map((st) => (
+                          <li key={st}>{st}</li>
+                        ))}
+                      </ol>
+                    )}
+                    {i.editor}
+                  </div>
+                </details>
+              )}
+            </section>
+          ))}
+        <p className="px-1 pt-1 text-[12px] leading-relaxed text-white/45">
+          Alle Spiele laufen direkt auf den Handys eurer Gäste – ohne Technik vor Ort. Wer mag, zeigt Fotos und Bestenliste zusätzlich groß auf einem Fernseher (Foto-Wand, siehe „QR-Code &amp; Links“).
+        </p>
       </div>
     );
   })();
+
+  // Bestenliste für die Gastgeber (heute/danach): Missions-Punkte und wer die meisten Fotos gemacht hat
+  const missionsOn = parseChallenges(event.challenges).length > 0;
+  const board = phase !== "vorher" && !deleted && missionsOn ? await vbBoard(event, null, 5) : null;
+  const perGuest = new Map<string, number>();
+  for (const g of guests ?? []) if (g.guest_key) perGuest.set(g.guest_key, (perGuest.get(g.guest_key) ?? 0) + 1);
+  const topKeys = [...perGuest.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const { data: topNames } =
+    phase !== "vorher" && !deleted && topKeys.length
+      ? await supabase.from("vb_guests").select("guest_key, name").eq("event_id", event.id).in("guest_key", topKeys.map(([k]) => k))
+      : { data: [] as { guest_key: string; name: string | null }[] };
+  const nameOf = new Map((topNames ?? []).map((n) => [n.guest_key, n.name]));
+  const photographers = topKeys.map(([k, n]) => ({ name: nameOf.get(k) || "Gast ohne Namen", photos: n }));
+  const medal = ["🥇", "🥈", "🥉", "4.", "5."];
+  const boardCard =
+    (board && board.players > 0) || photographers.length > 0 ? (
+      <section className={card}>
+        <p className="vbx-eyebrow text-[11px] font-semibold uppercase tracking-[0.26em]">Bestenliste 🏆</p>
+        <h2 className="vb-display mt-1.5 text-[1.4rem] font-semibold leading-snug text-white">Wer war am fleißigsten?</h2>
+        <div className={`mt-4 grid gap-4 ${board && board.players > 0 ? "sm:grid-cols-2" : ""}`}>
+          {board && board.players > 0 && (
+            <div>
+              <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">Foto-Missionen · Punkte</p>
+              <ol className="space-y-1.5">
+                {board.top.map((r, i) => (
+                  <li key={i} className="vbx-row flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px]">
+                    <span className="w-6 text-center">{medal[i] ?? `${i + 1}.`}</span>
+                    <span className="min-w-0 flex-1 truncate font-semibold text-white">{r.name}</span>
+                    <span className="text-white/60">{r.points} P.</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+          {photographers.length > 0 && (
+            <div>
+              <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">Die meisten Fotos</p>
+              <ol className="space-y-1.5">
+                {photographers.map((r, i) => (
+                  <li key={i} className="vbx-row flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px]">
+                    <span className="w-6 text-center">{medal[i]}</span>
+                    <span className="min-w-0 flex-1 truncate font-semibold text-white">{r.name}</span>
+                    <span className="text-white/60">{r.photos} {r.photos === 1 ? "Foto" : "Fotos"}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+        </div>
+        {board?.topPhoto && (
+          <a href={board.topPhoto.url} target="_blank" className="vbx-row mt-4 flex items-center gap-3 rounded-2xl p-2.5 pr-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={board.topPhoto.url} alt="" className="h-14 w-14 rounded-xl object-cover" />
+            <span className="text-[14px] text-white/80">
+              <strong className="block text-white">Beliebtestes Foto</strong>
+              {board.topPhoto.likes} {board.topPhoto.likes === 1 ? "Herz" : "Herzen"} von euren Gästen
+            </span>
+          </a>
+        )}
+        <p className="mt-3 text-[12px] text-white/45">Eure Gäste sehen die Bestenliste auch auf ihrem Handy. Namen erscheinen, wenn Gäste in der App ihren Namen eintragen.</p>
+      </section>
+    ) : null;
 
   const share = (
     <div className="space-y-5">
@@ -400,6 +496,8 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
             )}
           </section>
         )}
+
+        {phase !== "vorher" && !deleted && boardCard}
 
         {phase !== "vorher" && !deleted && photosCard}
 

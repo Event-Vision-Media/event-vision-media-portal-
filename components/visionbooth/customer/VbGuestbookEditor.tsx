@@ -25,6 +25,7 @@ export function VbGuestbookEditor({
   greetings,
   total,
   bookUrl,
+  embedded = false,
 }: {
   action: (p: Result, f: FormData) => Promise<Result>;
   enabled: boolean;
@@ -32,11 +33,13 @@ export function VbGuestbookEditor({
   greetings: { id: string; text: string; name: string | null; thumb: string }[];
   total: number;
   bookUrl: string;
+  embedded?: boolean;
 }) {
   const [state, formAction] = useActionState(action, {});
   const [on, setOn] = useState(enabled);
   return (
     <div className="space-y-5">
+      {!embedded && (
       <form action={formAction} className="space-y-4">
         <label className="flex items-start gap-3 rounded-2xl border border-anthracite-100 bg-sand-50 p-4">
           <input type="checkbox" name="guestbook_enabled" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-1 h-4 w-4" />
@@ -52,6 +55,7 @@ export function VbGuestbookEditor({
           {state.error && <span className="text-sm text-red-700">{state.error}</span>}
         </div>
       </form>
+      )}
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">

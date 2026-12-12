@@ -1,7 +1,6 @@
 "use client";
 
-import { IconTile, OccasionIcon, type LineIconName } from "./OccasionIcon";
-import { GAME_HOW, WALL_INFO } from "@/components/visionbooth/games-info";
+import { IconTile, OccasionIcon } from "./OccasionIcon";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { VbVisit, vbTrack } from "./vbTrack";
 import { useFormStatus } from "react-dom";
@@ -28,7 +27,7 @@ const SHOP_PLANS: VbPlanId[] = ["party", "hochzeit", "business", "messe"];
 const BUSINESS_OCC: VbOccasionId[] = ["firma", "weihnachtsfeier", "messe"];
 const plansFor = (o: VbOccasionId): VbPlanId[] =>
   o === "sonstiges" ? SHOP_PLANS : BUSINESS_OCC.includes(o) ? ["business", "messe"] : ["party", "hochzeit"];
-const STEPS = ["Anlass", "Paket", "Spiele", "Details", "Bezahlen"];
+const STEPS = ["Anlass", "Paket", "Details", "Bezahlen"];
 import { activeVbPromo, vbEuro, vbPrice } from "@/lib/vb-promo";
 const euro = (n: number) => vbEuro(n);
 
@@ -62,8 +61,8 @@ export function BookingFlow({ initialPlan, cancelled, testMode }: { initialPlan:
   const go = (n: number) => {
     // Anonymer Trichter: wie weit kommen Besucher in der Buchung?
     if (n >= 1) vbTrack("vb_paket");
-    if (n >= 3) vbTrack("vb_details");
-    if (n >= 4) vbTrack("vb_uebersicht");
+    if (n >= 2) vbTrack("vb_details");
+    if (n >= 3) vbTrack("vb_uebersicht");
     setStep(n);
     top.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -97,7 +96,7 @@ export function BookingFlow({ initialPlan, cancelled, testMode }: { initialPlan:
       {step === 0 && (
         <section key="s0" className="vb-in">
           <h1 className="vb-display text-3xl font-semibold">Was feiert ihr?</h1>
-          <p className="mt-1 text-white/60">Danach richten wir Design und Missionen passend ein.</p>
+          <p className="mt-1 text-white/60">Danach richten wir Design und Spiele passend für euch ein.</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             {VB_OCCASIONS.map((o) => (
               <button
@@ -177,85 +176,7 @@ export function BookingFlow({ initialPlan, cancelled, testMode }: { initialPlan:
         </section>
       )}
 
-      {step === 2 && occasion && p && games && (
-        <section key="sg" className="vb-in">
-          <h1 className="vb-display text-3xl font-semibold">Spiele &amp; Extras</h1>
-          <p className="mt-1 text-white/60">Was zu {getOccasion(occasion).label} passt, ist schon ausgewählt – alles später im Kundenbereich änderbar.</p>
-          <div className="mt-6 space-y-3">
-            {fitGames.missions && (
-              <GameToggle
-                on={games.missions}
-                onChange={(v) => setGames({ ...games, missions: v })}
-                icon="target"
-                title="Foto-Missionen & Bestenliste"
-                text="Kleine Foto-Aufgaben mit Punkten – Bestenliste direkt auf jedem Handy."
-                how={GAME_HOW.missions}
-              />
-            )}
-            {fitGames.wheel && (
-              <GameToggle
-                on={Boolean(games.wheel)}
-                onChange={(v) => setGames({ ...games, wheel: v })}
-                icon="wheel"
-                title="Foto-Glücksrad"
-                text="Drehen, lustige Foto-Aufgabe bekommen, abdrücken – spontan und ohne Punkte."
-                how={GAME_HOW.wheel}
-              />
-            )}
-            {fitGames.guestbook && (
-              <GameToggle
-                on={Boolean(games.guestbook)}
-                onChange={(v) => setGames({ ...games, guestbook: v })}
-                icon="heart"
-                title="Gästebuch-Grüße"
-                text="Gäste schreiben zum Foto einen Gruß – am Ende euer Gästebuch mit Fotos zum Drucken."
-                how={GAME_HOW.guestbook}
-              />
-            )}
-            {fitGames.reveal && (
-              <GameToggle
-                on={games.reveal}
-                onChange={(v) => setGames({ ...games, reveal: v })}
-                icon="babyparty"
-                title="Gender-Reveal-Tippspiel"
-                text="Gäste tippen Junge oder Mädchen, ihr Foto wird rosa oder blau – und ihr löst live auf."
-                how={GAME_HOW.reveal}
-              />
-            )}
-            {fitGames.leads && p.firma && (
-              <GameToggle
-                on={games.leads}
-                onChange={(v) => setGames({ ...games, leads: v })}
-                icon="gift"
-                title="Gewinnspiel / Kontaktformular"
-                text="Gäste tragen sich freiwillig ein – ihr bekommt die Kontakte als CSV."
-                how={GAME_HOW.leads}
-              />
-            )}
-          </div>
-          <details className="vb-glass group mt-4 rounded-2xl p-4 text-[13px] text-white/70">
-            <summary className="flex cursor-pointer list-none items-center gap-3 text-[14px] font-semibold text-white">
-              <OccasionIcon id="tv" className="h-5 w-5 flex-none text-[color:var(--a)]" />
-              {WALL_INFO.title}
-              <span className="ml-auto text-xs font-normal text-white/50 group-open:hidden">Mehr erfahren</span>
-            </summary>
-            <p className="mt-3 leading-relaxed">{WALL_INFO.intro}</p>
-            <ul className="mt-3 space-y-2">
-              {WALL_INFO.ways.map((w) => (
-                <li key={w.title}>
-                  <strong className="text-white">{w.title}:</strong> {w.text}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 text-white/50">{WALL_INFO.note}</p>
-          </details>
-          <button type="button" onClick={() => go(3)} className="vb-btn mt-6 w-full rounded-full py-4 text-[16px] font-bold">
-            Weiter
-          </button>
-        </section>
-      )}
-
-      {step === 3 && occasion && p && (
+      {step === 2 && occasion && p && (
         <section key="s2" className="vb-in">
           <h1 className="vb-display text-3xl font-semibold">Eure Details</h1>
           <p className="mt-1 text-white/60">So sieht euer Foto-Rahmen aus – alles später noch änderbar.</p>
@@ -296,14 +217,14 @@ export function BookingFlow({ initialPlan, cancelled, testMode }: { initialPlan:
               </Field>
             )}
           </div>
-          <button type="button" onClick={() => (detailsOk ? go(4) : setTriedDetails(true))} className="vb-btn mt-6 w-full rounded-full py-4 text-[16px] font-bold">
+          <button type="button" onClick={() => (detailsOk ? go(3) : setTriedDetails(true))} className="vb-btn mt-6 w-full rounded-full py-4 text-[16px] font-bold">
             Weiter zur Übersicht
           </button>
           {triedDetails && !detailsOk && <p className="mt-2 text-center text-[13px] text-amber-200">Fast fertig – es fehlt noch: {missing.join(", ")}.</p>}
         </section>
       )}
 
-      {step === 4 && occasion && p && (
+      {step === 3 && occasion && p && (
         <form key="s3" action={action} onSubmit={() => vbTrack("vb_bezahlen")} className="vb-in">
           <h1 className="vb-display text-3xl font-semibold">Fast geschafft!</h1>
           <p className="mt-1 text-white/60">Prüf kurz alles – nach der Zahlung ist eure VisionBooth sofort startklar.</p>
@@ -326,12 +247,11 @@ export function BookingFlow({ initialPlan, cancelled, testMode }: { initialPlan:
             <Row label="Anlass" value={`${getOccasion(occasion).label} · Design ${getTemplate(design ?? getOccasion(occasion).template).name}`} onEdit={() => go(0)} />
             <Row
               label="Spiele"
-              value={[games?.missions && fitGames.missions && "Missionen", games?.wheel && fitGames.wheel && "Glücksrad", games?.guestbook && fitGames.guestbook && "Gästebuch", games?.reveal && fitGames.reveal && "Tippspiel", games?.leads && fitGames.leads && p.firma && "Gewinnspiel"].filter(Boolean).join(" · ") || "keine"}
-              onEdit={() => go(2)}
+              value={`${[games?.missions && fitGames.missions && "Foto-Missionen", games?.wheel && fitGames.wheel && "Glücksrad", games?.guestbook && fitGames.guestbook && "Gästebuch", games?.reveal && fitGames.reveal && "Tippspiel", games?.leads && fitGames.leads && p.firma && "Gewinnspiel"].filter(Boolean).join(" · ") || "nur Fotos"} – passend eingestellt, später mit einem Tipp änderbar`}
             />
-            <Row label="Rahmen" value={frameText} onEdit={() => go(3)} />
-            <Row label="Datum" value={`${new Date(date).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}${p.id === "messe" ? ` · ${days} ${days === 1 ? "Tag" : "Tage"}` : ""}`} onEdit={() => go(3)} />
-            <Row label="Kontakt" value={`${name} · ${email}${company ? ` · ${company}` : ""}`} onEdit={() => go(3)} />
+            <Row label="Rahmen" value={frameText} onEdit={() => go(2)} />
+            <Row label="Datum" value={`${new Date(date).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}${p.id === "messe" ? ` · ${days} ${days === 1 ? "Tag" : "Tage"}` : ""}`} onEdit={() => go(2)} />
+            <Row label="Kontakt" value={`${name} · ${email}${company ? ` · ${company}` : ""}`} onEdit={() => go(2)} />
             <Row label="Laufzeit" value={`einmalig, kein Abo · Gäste machen ab dem Eventtag ${p.days + (p.id === "messe" ? days - 1 : 0)} Tage lang mit · Fotos ${p.retentionDays} Tage gespeichert, danach automatisch gelöscht`} />
             <div className="flex items-center justify-between px-5 py-4">
               <span className="font-semibold">Gesamt</span>
@@ -408,6 +328,10 @@ function Row({ label, value, onEdit }: { label: string; value: string; onEdit?: 
 /** Design-Auswahl als kleine Vorschaubilder (passend zum Anlass). */
 function DesignChooser({ occasion, value, onChange }: { occasion: VbOccasionId; value: string; onChange: (id: string) => void }) {
   const list = templatesFor(occasion, getOccasion(occasion).template);
+  const [all, setAll] = useState(false);
+  // Erst 3 passende Designs (das gewählte immer dabei), der Rest auf Wunsch
+  const shown = all ? list : list.slice(0, 3).some((t) => t.id === value) ? list.slice(0, 3) : [...list.slice(0, 2), ...list.filter((t) => t.id === value)];
+  const shownKey = shown.map((t) => t.id).join();
   const refs = useRef<Record<string, HTMLCanvasElement | null>>({});
   const wrap = useRef<HTMLDivElement>(null);
   const [tick, setTick] = useState(0);
@@ -430,21 +354,22 @@ function DesignChooser({ occasion, value, onChange }: { occasion: VbOccasionId; 
 
   useEffect(() => {
     if (!img.current) return;
-    for (const t of list) {
+    for (const t of shown) {
       const c = refs.current[t.id];
       if (!c) continue;
       const ctx = c.getContext("2d")!;
       ctx.setTransform(c.width / FRAME_W, 0, 0, c.height / FRAME_H, 0, 0);
       drawFrame(ctx, img.current, img.current.naturalWidth, img.current.naturalHeight, { template: t.id, text: OCC_PLACEHOLDER[occasion], accent: t.accent, fonts: fonts.current });
     }
-  }, [tick, occasion, list]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, occasion, shownKey]);
 
   return (
     <div ref={wrap} className="mt-5">
       <p className="mb-2 text-[13px] font-semibold text-white/70">Welches Design?</p>
-      <div className="vb-scroll -mx-5 flex gap-3 overflow-x-auto px-6 pb-1 pt-1">
-        {list.map((t) => (
-          <button key={t.id} type="button" onClick={() => onChange(t.id)} aria-pressed={value === t.id} className="flex w-[84px] flex-none flex-col items-center gap-1.5 transition active:scale-95">
+      <div className="grid grid-cols-3 gap-3 pt-1">
+        {shown.map((t) => (
+          <button key={t.id} type="button" onClick={() => onChange(t.id)} aria-pressed={value === t.id} className="flex flex-col items-center gap-1.5 transition active:scale-95">
             <canvas
               ref={(el) => {
                 refs.current[t.id] = el;
@@ -458,6 +383,11 @@ function DesignChooser({ occasion, value, onChange }: { occasion: VbOccasionId; 
           </button>
         ))}
       </div>
+      {list.length > 3 && (
+        <button type="button" onClick={() => setAll(!all)} className="mt-3 text-sm text-white/55 underline underline-offset-2 hover:text-white">
+          {all ? "Weniger anzeigen" : `${list.length - 3} weitere Designs ansehen`}
+        </button>
+      )}
     </div>
   );
 }
@@ -503,32 +433,3 @@ function FramePreview({ occasion, template, text, date }: { occasion: VbOccasion
   );
 }
 
-function GameToggle({ on, onChange, icon, title, text, how }: { on: boolean; onChange: (v: boolean) => void; icon: LineIconName; title: string; text: string; how?: { title: string; steps: string[] } }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className={`rounded-2xl transition ${on ? "ring-2" : "vb-glass"}`} style={on ? { background: "color-mix(in srgb, var(--a) 14%, #141417)", ["--tw-ring-color" as string]: "var(--a)" } : undefined}>
-      <button type="button" onClick={() => onChange(!on)} aria-pressed={on} className="flex w-full items-center gap-4 p-4 pb-2 text-left active:scale-[0.99]">
-        <IconTile id={icon} on={on} />
-        <span className="flex-1">
-          <span className="block text-[15px] font-bold">{title}</span>
-          <span className="mt-0.5 block text-[13px] leading-snug text-white/60">{text}</span>
-        </span>
-        <span className="vb-switch" data-on={on} />
-      </button>
-      {how && (
-        <div className="px-4 pb-3 pl-[76px]">
-          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="text-[12px] font-semibold text-white/55 underline underline-offset-2 hover:text-white">
-            {open ? "Weniger anzeigen" : "So funktioniert's"}
-          </button>
-          {open && (
-            <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-[12.5px] leading-snug text-white/70">
-              {how.steps.map((st) => (
-                <li key={st}>{st}</li>
-              ))}
-            </ol>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}

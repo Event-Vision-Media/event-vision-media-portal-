@@ -80,7 +80,7 @@ export const getOccasion = (id: string | null | undefined) => VB_OCCASIONS.find(
 /** Vorauswahl der Spiele je Paket und Anlass. */
 export function defaultGames(plan: VbPlanId, occasion: VbOccasionId): VbGames {
   const o = getOccasion(occasion);
-  return { missions: Boolean(o.challenges), reveal: Boolean(o.reveal), leads: plan === "business" || plan === "messe", wheel: ["hochzeit", "geburtstag", "kindergeburtstag", "party"].includes(occasion), guestbook: ["hochzeit", "geburtstag"].includes(occasion) };
+  return { missions: Boolean(o.challenges), reveal: Boolean(o.reveal), leads: plan === "business" || plan === "messe", wheel: occasion !== "messe", guestbook: ["hochzeit", "geburtstag"].includes(occasion) };
 }
 
 /**

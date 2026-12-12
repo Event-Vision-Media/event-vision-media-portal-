@@ -25,14 +25,16 @@ export function VbChallengesEditor({
   action,
   initial,
   galleryEnabled,
+  embedded = false,
 }: {
   action: (prev: Result, fd: FormData) => Promise<Result>;
   initial: Challenge[];
   galleryEnabled: boolean;
+  embedded?: boolean;
 }) {
   const [state, formAction] = useActionState(action, {});
   const [list, setList] = useState<Challenge[]>(initial);
-  const [enabled, setEnabled] = useState(initial.length > 0);
+  const [enabled, setEnabled] = useState(embedded || initial.length > 0);
 
   const update = (id: string, patch: Partial<Challenge>) => setList((l) => l.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const usePreset = (items: Challenge[]) => {
@@ -44,13 +46,15 @@ export function VbChallengesEditor({
     <form action={formAction} className="space-y-5">
       <input type="hidden" name="challenges" value={JSON.stringify(enabled ? list.filter((c) => c.text.trim()) : [])} />
 
-      <label className="flex items-start gap-3 rounded-2xl border border-anthracite-100 bg-sand-50 p-4">
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="mt-1 h-4 w-4" />
-        <span className="text-sm text-anthracite-700">
-          <strong className="block text-anthracite-800">Foto-Missionen für die Gäste</strong>
-          Kleine Foto-Aufgaben mit Punkten – jeder Gast sieht seine Punkte und die Bestenliste direkt auf dem Handy, auf Wunsch auch groß auf der Foto-Wand. Bringt Gäste zusammen und sorgt für viel mehr Fotos.
-        </span>
-      </label>
+      {!embedded && (
+        <label className="flex items-start gap-3 rounded-2xl border border-anthracite-100 bg-sand-50 p-4">
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="mt-1 h-4 w-4" />
+          <span className="text-sm text-anthracite-700">
+            <strong className="block text-anthracite-800">Foto-Missionen für die Gäste</strong>
+            Kleine Foto-Aufgaben mit Punkten – jeder Gast sieht seine Punkte und die Bestenliste direkt auf dem Handy, auf Wunsch auch groß auf der Foto-Wand. Bringt Gäste zusammen und sorgt für viel mehr Fotos.
+          </span>
+        </label>
+      )}
 
       {enabled && !galleryEnabled && (
         <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">

@@ -1,11 +1,14 @@
 "use server";
 
-import { parseWheel, WHEEL_MIN } from "@/components/visionbooth/wheel";
+import { parseWheel, wheelDefaultFor, WHEEL_MIN } from "@/components/visionbooth/wheel";
+import { getOccasion } from "@/components/visionbooth/packages";
+import { parseReveal } from "@/components/visionbooth/reveal";
+import { parseLeadConfig } from "@/components/visionbooth/leads";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deleteVbPhoto, loadVbEventByToken, VB_BUCKET } from "@/lib/visionbooth";
 import { getTemplate } from "@/components/visionbooth/templates";
-import { parseChallenges } from "@/components/visionbooth/challenges";
+import { CHALLENGE_SETS, parseChallenges } from "@/components/visionbooth/challenges";
 import { leadConfigFromForm } from "@/lib/visionbooth-leads";
 import { revealFromForm } from "@/lib/visionbooth-reveal";
 
@@ -133,6 +136,45 @@ export async function updateVbReveal(token: string, _prev: VbCustomerResult, for
   if (!event) return { error: "Link ungültig." };
   if (event.photos_deleted_at) return { error: "Dieses Event ist abgeschlossen." };
   const { error } = await createAdminClient().from("vb_events").update({ reveal: revealFromForm(event.reveal, formData) }).eq("id", event.id);
+  if (error) return { error: "Speichern fehlgeschlagen." };
+  revalidatePath(`/vb/verwalten/${token}`);
+  return { success: true };
+}
+
+export type VbGameKey = "missions" | "wheel" | "guestbook" | "reveal" | "leads";
+
+/** Spiel mit einem Tipp ein- oder ausschalten (Kundenbereich). Beim Einschalten passende Vorlagen zum Anlass. */
+export async function toggleVbGame(token: string, game: VbGameKey, on: boolean): Promise<VbCustomerResult> {
+  const event = await loadVbEventByToken(token);
+  if (!event) return { error: "Link ungültig." };
+  if (event.photos_deleted_at) return { error: "Dieses Event ist abgeschlossen." };
+  let patch: Record<string, unknown>;
+  switch (game) {
+    case "missions": {
+      const current = parseChallenges(event.challenges);
+      const set = getOccasion(event.occasion ?? "sonstiges").challenges ?? "party";
+      patch = { challenges: on ? (current.length ? current : CHALLENGE_SETS.find((x) => x.id === set)?.items ?? CHALLENGE_SETS[0].items) : [] };
+      break;
+    }
+    case "wheel": {
+      const w = parseWheel({ enabled: true, items: (event.wheel as { items?: unknown } | null)?.items });
+      patch = { wheel: { enabled: on, items: w.items.length >= WHEEL_MIN ? w.items : wheelDefaultFor(event.occasion) } };
+      break;
+    }
+    case "guestbook":
+      patch = { guestbook: on };
+      break;
+    case "reveal": {
+      patch = { reveal: { ...parseReveal(event.reveal), enabled: on } };
+      break;
+    }
+    case "leads":
+      patch = { leads: { ...parseLeadConfig(event.leads), enabled: on } };
+      break;
+    default:
+      return { error: "Unbekanntes Spiel." };
+  }
+  const { error } = await createAdminClient().from("vb_events").update(patch).eq("id", event.id);
   if (error) return { error: "Speichern fehlgeschlagen." };
   revalidatePath(`/vb/verwalten/${token}`);
   return { success: true };

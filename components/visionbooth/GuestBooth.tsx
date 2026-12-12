@@ -149,6 +149,38 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
   const [leadDone, setLeadDone] = useState(true);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [myName, setMyName] = useState<string | null>(null);
+  /** Geteilte Fotos dieses Gastes (ab dem 2. fragen wir einmal freundlich nach dem Vornamen) */
+  const [sharedCount, setSharedCount] = useState(0);
+  const [nameAsk, setNameAsk] = useState<"zeigen" | "aus">("aus");
+  useEffect(() => {
+    try {
+      const n = localStorage.getItem(`vb-name-${event.slug}`);
+      if (n) setMyName(n);
+      setSharedCount(Number(localStorage.getItem(`vb-shared-${event.slug}`)) || 0);
+      if (!n && !localStorage.getItem(`vb-name-skip-${event.slug}`)) setNameAsk("zeigen");
+    } catch {
+      /* privater Modus */
+    }
+  }, [event.slug]);
+  const countShared = useCallback(() => {
+    setSharedCount((c) => {
+      const n = c + 1;
+      try {
+        localStorage.setItem(`vb-shared-${event.slug}`, String(n));
+      } catch {
+        /* egal */
+      }
+      return n;
+    });
+  }, [event.slug]);
+  function skipName() {
+    setNameAsk("aus");
+    try {
+      localStorage.setItem(`vb-name-skip-${event.slug}`, "1");
+    } catch {
+      /* egal */
+    }
+  }
   const [win, setWin] = useState<MissionWin | null>(null);
   const [nudge, setNudge] = useState(0);
   // Tippspiel: eigener Tipp färbt App und Rahmen, nach der Auflösung die Ergebnis-Farbe
@@ -402,6 +434,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
         return;
       }
       await queueRemove(uploadId);
+      countShared();
       const data = r.data;
       setVariant(v.id, { upload: "ok", photoId: typeof data?.id === "string" ? data.id : undefined });
       if (m && data?.mission) {
@@ -432,6 +465,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
           const r = await sendUpload(event.slug, q.id, new Blob([q.data], { type: "image/jpeg" }), q.headers);
           if (r.ok || r.permanent) {
             await queueRemove(q.id);
+            if (r.ok) countShared();
             setVariants((list) => list.map((x) => (x.uploadId === q.id ? { ...x, upload: r.ok ? "ok" : "fehler", uploadMsg: r.error, photoId: typeof r.data?.id === "string" ? r.data.id : x.photoId } : x)));
           } else {
             await queuePut({ ...q, tries: q.tries + 1 });
@@ -444,7 +478,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
     } finally {
       flushing.current = false;
     }
-  }, [event.slug]);
+  }, [event.slug, countShared]);
 
   useEffect(() => {
     if (!event.galleryEnabled) return;
@@ -701,6 +735,12 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
     const data = await res?.json().catch(() => ({}));
     if (!res?.ok) return data?.error || "Das hat nicht geklappt – versuch es nochmal.";
     setMyName(data.name);
+    setNameAsk("aus");
+    try {
+      localStorage.setItem(`vb-name-${event.slug}`, data.name);
+    } catch {
+      /* egal */
+    }
     if (pending) startMission(pending);
     else setSheet(null);
     setPending(null);
@@ -1014,6 +1054,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
           )}
 
           {win && <MissionWinCard win={win} onNext={() => setSheet("missionen")} onBoard={() => setSheet("bestenliste")} />}
+          {!win && !myName && nameAsk === "zeigen" && sharedCount >= 2 && current.upload === "ok" && <NameNudge onSave={saveName} onSkip={skipName} />}
           {event.guestbook && (() => {
             const orig = variants.find((v) => v.id === "original");
             return orig?.upload === "ok" && orig.photoId ? <GreetingCard key={orig.photoId} slug={event.slug} photoId={orig.photoId} guestKey={guestKey()} defaultName={myName} /> : null;
@@ -1303,5 +1344,44 @@ function StyleFan({ styles }: { styles: { key: string; label: string; emoji: str
       </div>
       <p className="mt-3 text-[13px] text-white/60">Foto machen · mit KI verwandeln · teilen</p>
     </div>
+  );
+}
+
+/** Einmalige, freiwillige Frage nach dem Vornamen – damit die Gastgeber sehen, von wem die Fotos sind. */
+function NameNudge({ onSave, onSkip }: { onSave: (name: string) => Promise<string | null>; onSkip: () => void }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      className="vb-glass vb-fade rounded-2xl p-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (name.trim().length < 2) return;
+        setBusy(true);
+        setError(await onSave(name.trim()));
+        setBusy(false);
+      }}
+    >
+      <p className="text-[15px] font-semibold text-white">Schöne Fotos! 💛 Wie heißt du?</p>
+      <p className="mt-0.5 text-[13px] text-white/65">Dann sehen die Gastgeber, von wem die Fotos sind. Vorname reicht – ganz freiwillig.</p>
+      <div className="mt-3 flex gap-2">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={24}
+          placeholder="z. B. Tante Anna"
+          enterKeyHint="done"
+          className="min-w-0 flex-1 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-[15px] text-white outline-none placeholder:text-white/30 focus:border-[color:var(--a)]"
+        />
+        <button disabled={busy || name.trim().length < 2} className="vb-btn rounded-full px-5 text-[14px] font-bold disabled:opacity-50">
+          {busy ? "…" : "OK"}
+        </button>
+      </div>
+      {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
+      <button type="button" onClick={onSkip} className="mt-2 text-[12px] text-white/50 underline underline-offset-2">
+        Lieber nicht
+      </button>
+    </form>
   );
 }

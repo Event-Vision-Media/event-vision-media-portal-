@@ -29,22 +29,26 @@ function Btn({ intent, children, className, confirmText, style }: { intent: stri
 }
 
 /** Tippspiel (Gender Reveal): einschalten, Texte/Farben, Live-Stand und der Auflösen-Knopf. */
-export function VbRevealEditor({ action, initial, counts }: { action: (p: Result, f: FormData) => Promise<Result>; initial: RevealConfig; counts: { a: number; b: number } }) {
+export function VbRevealEditor({ action, initial, counts, embedded = false }: { action: (p: Result, f: FormData) => Promise<Result>; initial: RevealConfig; counts: { a: number; b: number }; embedded?: boolean }) {
   const [state, formAction] = useActionState(action, {});
-  const [on, setOn] = useState(initial.enabled);
+  const [on, setOn] = useState(embedded || initial.enabled);
   const total = counts.a + counts.b;
   const share = total ? Math.round((counts.a / total) * 100) : 50;
   const result = initial.options.find((o) => o.id === initial.result);
 
   return (
     <form action={formAction} className="space-y-4">
-      <label className="flex items-start gap-3 rounded-2xl border border-anthracite-100 bg-sand-50 p-4">
-        <input type="checkbox" name="reveal_enabled" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-1 h-4 w-4" />
-        <span className="text-sm text-anthracite-700">
-          <strong className="block text-anthracite-800">Tippspiel / Gender Reveal</strong>
-          Gäste tippen vor dem Foto – ihre Fotos bekommen die Farbe ihres Tipps, die Foto-Wand zeigt den Live-Stand. Ihr löst per Knopfdruck auf.
-        </span>
-      </label>
+      {embedded ? (
+        <input type="hidden" name="reveal_enabled" value="on" />
+      ) : (
+        <label className="flex items-start gap-3 rounded-2xl border border-anthracite-100 bg-sand-50 p-4">
+          <input type="checkbox" name="reveal_enabled" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-1 h-4 w-4" />
+          <span className="text-sm text-anthracite-700">
+            <strong className="block text-anthracite-800">Tippspiel / Gender Reveal</strong>
+            Gäste tippen vor dem Foto – ihre Fotos bekommen die Farbe ihres Tipps, die Foto-Wand zeigt den Live-Stand. Ihr löst per Knopfdruck auf.
+          </span>
+        </label>
+      )}
 
       {on && (
         <>

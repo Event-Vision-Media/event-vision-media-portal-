@@ -38,6 +38,11 @@ export default async function VisionBoothGuestPage(props: { params: Promise<{ sl
       <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#0d0d0f] px-6 text-center text-white">
         <VbLogo variant="logo" height={110} />
         <p className="mt-4 max-w-xs text-sm text-white/70">{closed}</p>
+        {event && event.gallery_enabled && !event.photos_deleted_at && closed?.includes("beendet") && (
+          <a href={`/vb/${event.slug}/galerie`} className="mt-6 rounded-full px-7 py-3.5 text-[15px] font-bold text-[#0d0d0f]" style={{ background: "linear-gradient(180deg,#e9c987,#c99a4a)" }}>
+            📸 Alle Fotos in der Galerie ansehen
+          </a>
+        )}
       </main>
     );
   }

@@ -19,18 +19,22 @@ function Submit() {
 }
 
 /** Freiwilliges Kontaktformular (Gewinnspiel/Newsletter) einstellen + Kontakte als CSV. */
-export function VbLeadsEditor({ action, initial, count, csvUrl }: { action: (p: Result, f: FormData) => Promise<Result>; initial: LeadConfig; count: number; csvUrl: string }) {
+export function VbLeadsEditor({ action, initial, count, csvUrl, embedded = false }: { action: (p: Result, f: FormData) => Promise<Result>; initial: LeadConfig; count: number; csvUrl: string; embedded?: boolean }) {
   const [state, formAction] = useActionState(action, {});
-  const [on, setOn] = useState(initial.enabled);
+  const [on, setOn] = useState(embedded || initial.enabled);
   return (
     <form action={formAction} className="space-y-4">
-      <label className="flex items-start gap-3 rounded-2xl border border-anthracite-100 bg-sand-50 p-4">
-        <input type="checkbox" name="lead_enabled" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-1 h-4 w-4" />
-        <span className="text-sm text-anthracite-700">
-          <strong className="block text-anthracite-800">Kontaktformular für Gäste</strong>
-          Nach dem Foto lädt eine Karte zum Mitmachen ein (z. B. Gewinnspiel). Freiwillig – das Foto gibt es immer.
-        </span>
-      </label>
+      {embedded ? (
+        <input type="hidden" name="lead_enabled" value="on" />
+      ) : (
+        <label className="flex items-start gap-3 rounded-2xl border border-anthracite-100 bg-sand-50 p-4">
+          <input type="checkbox" name="lead_enabled" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-1 h-4 w-4" />
+          <span className="text-sm text-anthracite-700">
+            <strong className="block text-anthracite-800">Kontaktformular für Gäste</strong>
+            Nach dem Foto lädt eine Karte zum Mitmachen ein (z. B. Gewinnspiel). Freiwillig – das Foto gibt es immer.
+          </span>
+        </label>
+      )}
       {on && (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Überschrift">

@@ -19,22 +19,26 @@ function Submit() {
 }
 
 /** Foto-Glücksrad ein-/ausschalten und die Aufgaben auf dem Rad anpassen. */
-export function VbWheelEditor({ action, initial, defaults }: { action: (p: Result, f: FormData) => Promise<Result>; initial: { enabled: boolean; items: string[] }; defaults: string[] }) {
+export function VbWheelEditor({ action, initial, defaults, embedded = false }: { action: (p: Result, f: FormData) => Promise<Result>; initial: { enabled: boolean; items: string[] }; defaults: string[]; embedded?: boolean }) {
   const [state, formAction] = useActionState(action, {});
-  const [on, setOn] = useState(initial.enabled);
+  const [on, setOn] = useState(embedded || initial.enabled);
   const [items, setItems] = useState<string[]>(initial.items.length ? initial.items : defaults);
   const filled = items.filter((x) => x.trim()).length;
 
   return (
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="wheel_items" value={JSON.stringify(items)} />
-      <label className="flex items-start gap-3 rounded-2xl border border-anthracite-100 bg-sand-50 p-4">
-        <input type="checkbox" name="wheel_enabled" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-1 h-4 w-4" />
-        <span className="text-sm text-anthracite-700">
-          <strong className="block text-anthracite-800">Foto-Glücksrad für eure Gäste</strong>
-          Gäste drehen am Rad und bekommen eine lustige Foto-Aufgabe – spontan, ohne Punkte.
-        </span>
-      </label>
+      {embedded ? (
+        <input type="hidden" name="wheel_enabled" value="on" />
+      ) : (
+        <label className="flex items-start gap-3 rounded-2xl border border-anthracite-100 bg-sand-50 p-4">
+          <input type="checkbox" name="wheel_enabled" checked={on} onChange={(e) => setOn(e.target.checked)} className="mt-1 h-4 w-4" />
+          <span className="text-sm text-anthracite-700">
+            <strong className="block text-anthracite-800">Foto-Glücksrad für eure Gäste</strong>
+            Gäste drehen am Rad und bekommen eine lustige Foto-Aufgabe – spontan, ohne Punkte.
+          </span>
+        </label>
+      )}
       {on && (
         <div className="space-y-2">
           <p className="text-sm font-medium text-anthracite-700">
