@@ -7,7 +7,7 @@ import { useFormStatus } from "react-dom";
 import { startVbCheckout, type VbShopResult } from "@/app/actions/vb-shop";
 import { drawFrame, FRAME_H, FRAME_W, loadVbFonts, onArtReady, type VbFonts } from "@/components/visionbooth/frame";
 import { defaultGames, getOccasion, getPlan, relevantGames, vbTaxNote, VB_OCCASIONS, type VbGames, type VbOccasionId, type VbPlanId } from "@/components/visionbooth/packages";
-import { getTemplate, templatesFor } from "@/components/visionbooth/templates";
+import { getTemplate, pickShown, templatesFor, VB_TIP_TEMPLATE } from "@/components/visionbooth/templates";
 import { VB_CONSENT_START } from "@/components/visionbooth/consent";
 
 const OCC_PLAN: Record<VbOccasionId, VbPlanId> = { hochzeit: "hochzeit", kindergeburtstag: "party", babyparty: "party", geburtstag: "party", party: "party", firma: "business", weihnachtsfeier: "business", messe: "messe", sonstiges: "party" };
@@ -329,8 +329,8 @@ function Row({ label, value, onEdit }: { label: string; value: string; onEdit?: 
 function DesignChooser({ occasion, value, onChange }: { occasion: VbOccasionId; value: string; onChange: (id: string) => void }) {
   const list = templatesFor(occasion, getOccasion(occasion).template);
   const [all, setAll] = useState(false);
-  // Erst 3 passende Designs (das gewählte immer dabei), der Rest auf Wunsch
-  const shown = all ? list : list.slice(0, 3).some((t) => t.id === value) ? list.slice(0, 3) : [...list.slice(0, 2), ...list.filter((t) => t.id === value)];
+  // Erst 3 passende Designs (das gewählte und unser Tipp immer dabei), der Rest auf Wunsch
+  const shown = all ? list : pickShown(list, 3, value);
   const shownKey = shown.map((t) => t.id).join();
   const refs = useRef<Record<string, HTMLCanvasElement | null>>({});
   const wrap = useRef<HTMLDivElement>(null);
@@ -369,7 +369,12 @@ function DesignChooser({ occasion, value, onChange }: { occasion: VbOccasionId; 
       <p className="mb-2 text-[13px] font-semibold text-white/70">Welches Design?</p>
       <div className="grid grid-cols-3 gap-3 pt-1">
         {shown.map((t) => (
-          <button key={t.id} type="button" onClick={() => onChange(t.id)} aria-pressed={value === t.id} className="flex flex-col items-center gap-1.5 transition active:scale-95">
+          <button key={t.id} type="button" onClick={() => onChange(t.id)} aria-pressed={value === t.id} className="relative flex flex-col items-center gap-1.5 transition active:scale-95">
+            {t.id === VB_TIP_TEMPLATE && (
+              <span className="absolute -top-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold shadow" style={{ background: "var(--a)", color: "#0d0d0f" }}>
+                ⭐ Unser Tipp
+              </span>
+            )}
             <canvas
               ref={(el) => {
                 refs.current[t.id] = el;

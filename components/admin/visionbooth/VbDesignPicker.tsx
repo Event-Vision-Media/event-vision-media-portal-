@@ -9,7 +9,7 @@ import {
   onArtReady,
   type VbFonts,
 } from "@/components/visionbooth/frame";
-import { templatesFor, VB_TEMPLATES, type VbTemplate } from "@/components/visionbooth/templates";
+import { pickShown, templatesFor, VB_TEMPLATES, VB_TIP_TEMPLATE, type VbTemplate } from "@/components/visionbooth/templates";
 import { getOccasion, VB_OCCASIONS, type VbOccasionId } from "@/components/visionbooth/packages";
 
 /** Beispielfoto für die Vorschau (gezeichnet, keine echten Personen). */
@@ -135,9 +135,10 @@ export function VbDesignPicker({
           const rest = VB_TEMPLATES.filter((t) => !fitIds.has(t.id));
           if (!showAll) {
             // Kompakt: passende Designs (höchstens 6), das gewählte ist immer dabei
-            const base = (fit.length ? fit : VB_TEMPLATES).slice(0, COMPACT_COUNT);
+            const pool = fit.length ? fit : VB_TEMPLATES;
             const current = VB_TEMPLATES.find((t) => t.id === template);
-            const list = current && !base.some((t) => t.id === current.id) ? [current, ...base.slice(0, COMPACT_COUNT - 1)] : base;
+            const shown = pickShown(pool, COMPACT_COUNT, template);
+            const list = current && !shown.some((t) => t.id === current.id) ? [current, ...shown.slice(0, COMPACT_COUNT - 1)] : shown;
             return [["Passend zu eurem Anlass", "Tippt ein Design an – die Vorschau zeigt es sofort.", list]] as [string, string, VbTemplate[]][];
           }
           const groups: [string, string, VbTemplate[]][] = [
@@ -156,8 +157,11 @@ export function VbDesignPicker({
                   key={t.id}
                   type="button"
                   onClick={() => onTemplate(t.id, t.accent)}
-                  className={`overflow-hidden rounded-xl border-2 bg-white text-left transition ${t.id === template ? "border-gold-500 shadow-glow" : "border-transparent hover:border-anthracite-200"}`}
+                  className={`relative overflow-hidden rounded-xl border-2 bg-white text-left transition ${t.id === template ? "border-gold-500 shadow-glow" : "border-transparent hover:border-anthracite-200"}`}
                 >
+                  {t.id === VB_TIP_TEMPLATE && (
+                    <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-gold-500 px-2 py-0.5 text-[10px] font-bold text-white shadow">⭐ Unser Tipp</span>
+                  )}
                   <canvas
                     ref={(el) => {
                       thumbsRef.current[t.id] = el;

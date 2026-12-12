@@ -347,6 +347,17 @@ export function getTemplate(id: string | null | undefined): VbTemplate {
 }
 
 /** Passende Designs je Anlass für die Auswahl bei der Buchung (Standard-Design des Anlasses kommt zuerst). */
+/** Unser Tipp: schlicht, zeitlos, passt fast überall – in der Design-Auswahl hervorgehoben. */
+export const VB_TIP_TEMPLATE = "polaroid";
+
+/** Erste n Designs zum Zeigen: das gewählte und unser Tipp sind immer dabei (Reihenfolge bleibt). */
+export function pickShown<T extends { id: string }>(list: T[], n: number, selected?: string | null): T[] {
+  const must = list.filter((t) => t.id === selected || t.id === VB_TIP_TEMPLATE);
+  const rest = list.filter((t) => !must.includes(t));
+  const keep = new Set([...must, ...rest.slice(0, Math.max(0, n - must.length))]);
+  return list.filter((t) => keep.has(t));
+}
+
 const FOR_OCCASION: Record<VbOccasionId, string[]> = {
   hochzeit: ["elegant-gold", "botanisch", "champagner", "romantik", "boho", "minimal-weiss", "polaroid", "vollbild"],
   geburtstag: ["gold-ballons", "schwarz-gold", "champagner", "bunt-ballons", "neon-geburtstag", "kreide", "party-konfetti", "elegant-gold", "boho", "polaroid", "minimal-weiss"],
