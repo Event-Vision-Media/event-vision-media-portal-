@@ -1,6 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { VbLogo } from "@/components/visionbooth/VbLogo";
-import { loadVbEvent, toGuestEvent, vbClosedReason, vbProbeKey } from "@/lib/visionbooth";
+import { VB_DEMO_SLUG, loadVbEvent, toGuestEvent, vbClosedReason, vbProbeKey } from "@/lib/visionbooth";
+import { vbTryBookingId } from "@/lib/vb-upsell";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getOccasion, guessOccasion } from "@/components/visionbooth/packages";
+import { getTemplate } from "@/components/visionbooth/templates";
+import { activeVbPromo, vbEuro, vbPrice } from "@/lib/vb-promo";
+import { logActivity } from "@/lib/activity-log";
 import { GuestBooth } from "@/components/visionbooth/GuestBooth";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +31,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default async function VisionBoothGuestPage(props: { params: Promise<{ slug: string }>; searchParams: Promise<{ probe?: string }> }) {
+export default async function VisionBoothGuestPage(props: { params: Promise<{ slug: string }>; searchParams: Promise<{ probe?: string; kunde?: string }> }) {
   const params = await props.params;
   const sp = await props.searchParams;
   const event = await loadVbEvent(params.slug.toLowerCase());
@@ -48,5 +54,48 @@ export default async function VisionBoothGuestPage(props: { params: Promise<{ sl
   }
 
   const guest = await toGuestEvent(event);
+
+  // Kundenportal „Am eigenen Handy ausprobieren“: Live-Demo mit Rahmen und Namen der Buchung,
+  // ohne Galerie und ohne Spiele – unten ein Knopf zurück zum Angebot
+  const tryId = event.slug === VB_DEMO_SLUG ? vbTryBookingId(sp.kunde) : null;
+  if (tryId) {
+    const { data: b } = await createAdminClient()
+      .from("bookings")
+      .select("id, occasion, company, couple_names, customer_name, customer_type")
+      .eq("id", tryId)
+      .maybeSingle();
+    if (b) {
+      const firma = b.customer_type === "business" || Boolean(b.company);
+      const tpl = getTemplate(getOccasion(guessOccasion(b.occasion, firma)).template);
+      const list = firma ? 299 : 129;
+      const promo = activeVbPromo();
+      const price = promo ? vbPrice(firma ? 149 : 59) : firma ? 149 : 59;
+      const portal = (process.env.PORTAL_URL || "").replace(/\/$/, "");
+      // Für dich im Admin-Verlauf (höchstens ein Eintrag je 6 Stunden)
+      const since = new Date(Date.now() - 6 * 3600_000).toISOString();
+      const { count } = await createAdminClient().from("activity_log").select("id", { count: "exact", head: true }).eq("booking_id", b.id).eq("event_type", "vb_ausprobiert").gte("created_at", since);
+      if (!count) await logActivity(b.id, "vb_ausprobiert", "📸 Kunde hat die VisionBooth (KI-Fotobox) am eigenen Handy ausprobiert");
+      return (
+        <GuestBooth
+          event={{
+            ...guest,
+            frameText: b.company || b.couple_names || b.customer_name || guest.frameText,
+            subtext: b.occasion || "",
+            template: tpl.id,
+            accent: tpl.accent,
+            logoUrl: null,
+            galleryEnabled: false,
+            challenges: [],
+            leads: null,
+            reveal: null,
+            wheel: null,
+            guestbook: false,
+            tryout: { backUrl: `${portal}/dashboard#visionbooth`, price: vbEuro(price), list: vbEuro(promo ? (firma ? 149 : 59) : list) },
+          }}
+        />
+      );
+    }
+  }
+
   return <GuestBooth event={probe ? { ...guest, aiStyles: [], galleryEnabled: false, leads: null, challenges: [], reveal: null, probe: true } : guest} />;
 }

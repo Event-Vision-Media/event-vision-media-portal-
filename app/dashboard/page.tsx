@@ -33,7 +33,7 @@ import { PaymentCard } from "@/components/PaymentCard";
 import { VbAddonCard } from "@/components/VbAddonCard";
 import { VideoGalleryCard } from "@/components/VideoGalleryCard";
 import { galleryPublicUrl, galleryState, getGalleryForBooking } from "@/lib/event-gallery-server";
-import { vbAddonState } from "@/lib/vb-upsell";
+import { vbAddonState, vbTryUrl } from "@/lib/vb-upsell";
 import { getPlan } from "@/components/visionbooth/packages";
 import { invoiceTitle, listInvoices } from "@/lib/invoices";
 import type { LayoutProof } from "@/lib/types";
@@ -243,6 +243,16 @@ export default async function DashboardPage() {
   ];
 
   const vbAddon = await vbAddonState(booking);
+  // VisionBooth-Angebot nach oben holen, sobald die wichtigen Aufgaben erledigt sind
+  const vbPromoted =
+    vbAddon.offer && !vbAddon.existing && !contractMissing && !backdropOpen && !(hasAudioGuestbook && audioGreetingMissing) && (!photo || (layoutDone && homeScreenDone));
+  const vbCardProps = {
+    sie,
+    firma: booking.customer_type === "business" || Boolean(booking.company),
+    existing: vbAddon.existing,
+    dateLabel: formatDateGerman(booking.event_date),
+    tryUrl: vbTryUrl(booking.id),
+  };
   // Eigene 360°-Video-Galerie (online)
   const videoGallery = await getGalleryForBooking(booking.id);
   const videoGalleryOnline = videoGallery && galleryState(videoGallery) === "online" && videoGallery.expires_at ? videoGallery : null;
@@ -398,6 +408,8 @@ export default async function DashboardPage() {
           </div>
         </div>
 
+        {vbPromoted && <VbAddonCard {...vbCardProps} slot="top" promoted />}
+
         {booking.lifecycle === "reserviert" && (
           <div className="animate-fade-in-up rounded-2xl border border-gold-300 bg-gold-50 p-5">
             {usesSie(booking) ? (
@@ -438,12 +450,7 @@ export default async function DashboardPage() {
         )}
 
         {(vbAddon.existing || vbAddon.offer) && (
-          <VbAddonCard
-            sie={sie}
-            firma={booking.customer_type === "business" || Boolean(booking.company)}
-            existing={vbAddon.existing}
-            dateLabel={formatDateGerman(booking.event_date)}
-          />
+          <VbAddonCard {...vbCardProps} slot="bottom" promoted={vbPromoted} />
         )}
 
         <DeliveryUpsellList

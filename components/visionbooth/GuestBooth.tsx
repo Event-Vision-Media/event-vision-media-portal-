@@ -66,6 +66,8 @@ interface GuestEvent {
   guestbook?: boolean;
   /** Probefoto des Gastgebers: nichts wird gespeichert */
   probe?: boolean;
+  /** Bestandskunde probiert im Kundenportal aus (Live-Demo mit eigenem Rahmen) */
+  tryout?: { backUrl: string; price: string; list: string };
 }
 
 type Format = "einzel" | "streifen";
@@ -285,7 +287,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
     if (!event.probe) stat(event.slug, new URLSearchParams(location.search).get("von") === "start" ? "zurueck" : "offen");
-    if (event.slug === "demo") vbTrack("vb_demo");
+    if (event.slug === "demo" && !event.tryout) vbTrack("vb_demo");
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, [event.slug, event.frameText, event.closesAt, event.probe]);
 
@@ -416,7 +418,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
    *  Das Foto kommt zuerst in die Warteschlange im Handy und bleibt dort, bis der Server es bestätigt –
    *  so geht auch bei schlechtem Netz oder geschlossener App kein geteiltes Foto verloren. */
   async function uploadVariant(v: Variant, force = false) {
-    if (!consent && !force) return;
+    if (!event.galleryEnabled || (!consent && !force)) return;
     const uploadId = v.uploadId ?? newUploadId();
     setVariant(v.id, { upload: "laeuft", uploadId });
     const headers: Record<string, string> = { "x-vb-guest": guestKey() };
@@ -779,11 +781,25 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
     <main
       ref={mainRef}
       className="vb flex flex-col"
-      style={{ ["--a" as string]: gold, ["--ink" as string]: ink, paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+      style={{ ["--a" as string]: gold, ["--ink" as string]: ink, paddingTop: "env(safe-area-inset-top)", paddingBottom: event.tryout ? "calc(env(safe-area-inset-bottom) + 5.5rem)" : "env(safe-area-inset-bottom)" }}
     >
       <div className="vb-aurora" aria-hidden />
       <input ref={fileRef} type="file" accept="image/*" capture="user" className="hidden" onChange={(e) => fromFile(e.target.files?.[0])} />
       {confetti > 0 && <Confetti key={confetti} />}
+      {event.tryout && (
+        <>
+          <div className="relative z-20 mx-auto mt-3 w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-white/15 bg-black/60 px-4 py-2.5 text-center text-[12.5px] leading-snug text-white/85 backdrop-blur">
+            <strong className="text-white">So erleben es eure Gäste</strong> – mit eurem Rahmen. Probier auch eine KI-Verwandlung! Es wird nichts gespeichert.
+          </div>
+          {step !== "kamera" && <a
+            href={event.tryout.backUrl}
+            className="fixed inset-x-0 bottom-0 z-40 mx-auto mb-[max(1rem,env(safe-area-inset-bottom))] flex w-[calc(100%-2rem)] max-w-sm items-center justify-center gap-2 rounded-full px-5 py-3.5 text-[15px] font-bold text-[#1a1408] shadow-[0_14px_30px_-10px_rgba(0,0,0,0.7)]"
+            style={{ background: "linear-gradient(180deg,#f0d595,#c9a04e)" }}
+          >
+            Gefällt mir – für {event.tryout.price} <span className="font-medium line-through opacity-60">{event.tryout.list}</span> dazubuchen
+          </a>}
+        </>
+      )}
       {event.probe && (
         <div className="relative z-20 mx-auto mt-3 w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-white/15 bg-black/60 px-4 py-2.5 text-center text-[12.5px] leading-snug text-white/85 backdrop-blur">
           <strong className="text-white">Probefoto-Modus</strong> – so sehen es eure Gäste. Probefotos werden nicht gespeichert; KI und Spiele mit Punkten gibt&apos;s erst am Event.
