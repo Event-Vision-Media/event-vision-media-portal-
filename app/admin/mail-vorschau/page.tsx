@@ -107,7 +107,7 @@ export default async function AdminMailPreviewPage(props: { searchParams: Promis
     },
     {
       title: "6b · Erinnerung mit VisionBooth-Empfehlung (wenn Zusatz eingeschaltet)",
-      mail: reminderMail(sample, [], [{ name: "XXL-LOVE Leuchtbuchstaben", priceLabel: "149,00 €" }], business ? { price: 149, list: 299 } : { price: 59, list: 129 }),
+      mail: reminderMail(sample, [], [{ name: "XXL-LOVE Leuchtbuchstaben", priceLabel: "149,00 €" }], business ? { price: 149, list: 299, tryUrl: "https://visionbooth.de/vb/demo" } : { price: 59, list: 129, tryUrl: "https://visionbooth.de/vb/demo" }),
     },
     { title: "7 · Nach dem Event: Fotos + Bewertung (automatisch)", mail: followupMail(sample, "https://g.page/r/beispiel/review", { photos: true, audios: 0 }) },
     { title: "7b · Nach dem Event: nur Audiogästebuch (automatisch)", mail: followupMail(sample, "https://g.page/r/beispiel/review", { photos: false, audios: 23 }) },

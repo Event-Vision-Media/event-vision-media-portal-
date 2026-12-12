@@ -90,7 +90,7 @@ export default async function VisionBoothGuestPage(props: { params: Promise<{ sl
             reveal: null,
             wheel: null,
             guestbook: false,
-            tryout: { backUrl: `${portal}/dashboard#visionbooth`, price: vbEuro(price), list: vbEuro(promo ? (firma ? 149 : 59) : list) },
+            tryout: { backUrl: `${portal}/dashboard?vb=buchen#visionbooth`, price: vbEuro(price), list: vbEuro(promo ? (firma ? 149 : 59) : list) },
           }}
         />
       );

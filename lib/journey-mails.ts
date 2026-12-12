@@ -14,7 +14,7 @@ import { reviewReminderMail, galleryExpiryMail, gameReminderMail, photoGameRemin
 import { getPaymentSummary } from "@/lib/payments";
 import { GALLERY_UNLOCK_DAYS, getAudioGreetingDeadline, type Booking } from "@/lib/types";
 import { deliveryUpsells } from "@/lib/delivery-upsell";
-import { vbAddonState } from "@/lib/vb-upsell";
+import { vbAddonState, vbTryUrl } from "@/lib/vb-upsell";
 import { reviewLink } from "@/lib/review-link";
 import { REVIEW_RECEIVED_EVENT } from "@/lib/review-received";
 import { activeVbPromo, vbPrice } from "@/lib/vb-promo";
@@ -420,8 +420,8 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
       const vbPromo = activeVbPromo();
       const vbOffer = (await vbAddonState(b)).offer
         ? vbPromo
-          ? { price: vbPrice(vbBase.price), list: vbBase.price, promo: `${vbPromo.label} −${vbPromo.percent} % · nur bis ${vbPromo.untilLabel}` }
-          : vbBase
+          ? { price: vbPrice(vbBase.price), list: vbBase.price, promo: `${vbPromo.label} −${vbPromo.percent} % · nur bis ${vbPromo.untilLabel}`, tryUrl: vbTryUrl(b.id) }
+          : { ...vbBase, tryUrl: vbTryUrl(b.id) }
         : null;
       const mail = reminderMail(toMailBooking(b), openSteps, recs, vbOffer, wifi);
       sent = (await sendEmail({ to: b.email!, ...mail })).sent;
