@@ -36,6 +36,7 @@ export default async function VisionBoothGalleryPage(props: { params: Promise<{ 
     <Gallery
       event={{ slug: g.slug, frameText: g.frameText, accent: g.accent, logoUrl: g.logoUrl }}
       total={count ?? 0}
+      boothOpen={!vbClosedReason(event) && !event.photos_deleted_at}
       upload={!vbClosedReason(event) && !event.photos_deleted_at && event.guest_uploads !== false ? { deleteAfter: g.deleteAfter } : null}
     />
   );

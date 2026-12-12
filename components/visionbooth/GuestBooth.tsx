@@ -1006,7 +1006,10 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
       )}
 
       {step === "ergebnis" && current && (
-        <section className="relative mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pb-8 pt-5">
+        <section className="relative mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 pb-8 pt-3">
+          <button type="button" onClick={backToStart} disabled={Boolean(aiBusy)} className="-mb-2 self-start rounded-full px-1 py-1 text-[13px] font-semibold text-white/60 disabled:opacity-40">
+            ‹ Zurück zum Start
+          </button>
           <div className="vb-pop relative">
             <img src={current.url} alt="Dein Foto" className="mx-auto w-full rounded-[20px] shadow-[0_30px_70px_-25px_rgba(0,0,0,0.95)]" style={{ maxHeight: "60dvh", objectFit: "contain" }} />
             {aiBusy && busyStyle && (

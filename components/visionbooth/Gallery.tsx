@@ -53,11 +53,14 @@ export function Gallery({
   event,
   total,
   upload,
+  boothOpen = false,
 }: {
   event: { slug: string; frameText: string; accent: string; logoUrl: string | null };
   total: number;
   /** Gäste dürfen eigene Fotos hinzufügen (Event aktiv) – mit Löschdatum für den Hinweis */
   upload: { deleteAfter: string } | null;
+  /** Foto-App läuft noch (Event aktiv) – dann „Zurück zur Fotobox“ zeigen */
+  boothOpen?: boolean;
 }) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [done, setDone] = useState(false);
@@ -278,7 +281,7 @@ export function Gallery({
   const isMine = (p: Photo) => Boolean(p.mine || mineList?.some((m) => m.id === p.id));
 
   return (
-    <main className="vb" style={{ ["--a" as string]: gold, ["--ink" as string]: ink }}>
+    <main className="vb pb-28" style={{ ["--a" as string]: gold, ["--ink" as string]: ink }}>
       <div className="vb-aurora" aria-hidden />
 
       <header className="relative mx-auto max-w-6xl px-5 pb-5 pt-10 text-center">
@@ -295,9 +298,6 @@ export function Gallery({
         </p>
         <div className="vb-in mt-5 flex flex-wrap items-center justify-center gap-2" style={{ animationDelay: "200ms" }}>
           {upload && <GuestUpload slug={event.slug} deleteAfter={upload.deleteAfter} onDone={refreshNewest} />}
-          <a href={`/vb/${event.slug}`} className="vb-glass inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-[13px] font-semibold text-white/90">
-            📸 Foto mit Rahmen machen
-          </a>
         </div>
       </header>
 
@@ -449,6 +449,16 @@ export function Gallery({
             Doppeltippen = ❤️ · wischen = nächstes Foto{isMine(current) ? " · 🗑 = dein Foto löschen" : ""}
           </p>
         </div>
+      )}
+      {/* Immer erreichbar: zurück in die Foto-App */}
+      {open === null && total > 0 && boothOpen && (
+        <a
+          href={`/vb/${event.slug}`}
+          className="fixed left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-white/20 bg-black/70 px-6 py-3.5 text-[15px] font-bold text-white shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)] backdrop-blur-md"
+          style={{ bottom: "max(1.25rem, calc(env(safe-area-inset-bottom) + 0.75rem))" }}
+        >
+          📸 Zurück zur Fotobox
+        </a>
       )}
     </main>
   );
