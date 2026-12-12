@@ -28,6 +28,7 @@ import { relevantGames } from "@/components/visionbooth/packages";
 import { VbAppBar } from "@/components/visionbooth/customer/VbAppBar";
 import { VbFramePreview } from "@/components/visionbooth/customer/VbFramePreview";
 import { VbOpenOnHash } from "@/components/visionbooth/customer/VbOpenOnHash";
+import { VbTwoLinks } from "@/components/visionbooth/customer/VbTwoLinks";
 import { VbGameSwitch } from "@/components/visionbooth/customer/VbGameSwitch";
 import { vbBoard } from "@/lib/visionbooth-board";
 
@@ -44,8 +45,9 @@ export async function generateMetadata(props: { params: Promise<{ token: string 
     title: `${name} – Meine VisionBooth`,
     robots: { index: false, follow: false },
     manifest: `/api/vb/verwalten/${params.token}/manifest`,
-    appleWebApp: { capable: true, title: name.length > 14 ? "VisionBooth" : name, statusBarStyle: "black-translucent" },
-    icons: { apple: "/visionbooth/apple-touch-icon.png", icon: "/visionbooth/icon-192.png" },
+    // Auf dem Home-Bildschirm klar unterscheidbar von der Gäste-App („Fotobox“, dunkles Symbol)
+    appleWebApp: { capable: true, title: "Gastgeber", statusBarStyle: "black-translucent" },
+    icons: { apple: "/visionbooth/apple-touch-icon-host.png", icon: "/visionbooth/icon-host-192.png" },
   };
 }
 
@@ -436,6 +438,7 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
             )}
           </div>
         </div>
+        {!deleted && <VbTwoLinks />}
       </header>
 
       <div className="relative mx-auto mt-2 max-w-4xl space-y-5 px-4">
