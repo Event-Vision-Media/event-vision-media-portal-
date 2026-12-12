@@ -360,13 +360,50 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
     </div>
   );
 
+  // Fotos: schöne Vorschau der neuesten Bilder, die Verwaltung (ausblenden/löschen) eingeklappt
+  const preview = photos.filter((p) => !p.hidden && p.url).slice(0, 9);
   const photosCard = (
     <section className={card}>
-      <Step icon="camera" title="Alle Fotos" hint="Hier seht ihr alle Fotos, die eure Gäste mit allen teilen. Ihr könnt einzelne ausblenden oder löschen." />
-      <div className="mt-5">
-        <VbPhotoGrid eventId={event.id} photos={photos} toggle={setVbPhotoHiddenByCustomer.bind(null, params.token)} remove={deleteVbPhotoByCustomer.bind(null, params.token)} />
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="vbx-eyebrow text-[11px] font-semibold uppercase tracking-[0.26em]">Eure Fotos 📸</p>
+          <h2 className="vb-display mt-1.5 text-[1.4rem] font-semibold leading-snug text-white">
+            {preview.length ? (phase === "heute" ? "Die neuesten Fotos" : "Ein paar Highlights") : "Hier erscheinen eure Fotos"}
+          </h2>
+        </div>
+        {preview.length > 0 && event.gallery_enabled && (
+          <a href={galleryUrl} target="_blank" className="flex-none text-sm font-semibold text-[color:var(--vbx-gold)] underline underline-offset-4">
+            Alle ansehen
+          </a>
+        )}
       </div>
-      <p className="mt-3 text-xs text-white/40">Ausgeblendete Fotos verschwinden von Galerie und Foto-Wand (spätestens nach einer Minute) und lassen sich wieder einblenden. Der Papierkorb löscht ein Foto endgültig.</p>
+      {preview.length ? (
+        <div className="mt-4 grid grid-cols-3 gap-1.5 overflow-hidden rounded-2xl">
+          {preview.map((p) => (
+            <a key={p.id} href={p.full || p.url} target="_blank" className="block aspect-square overflow-hidden bg-white/5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.url} alt="" loading="lazy" className="h-full w-full object-cover transition hover:scale-105" />
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-[15px] leading-relaxed text-white/65">Sobald eure Gäste Fotos teilen, erscheinen sie hier und in eurer Galerie. Schaut einfach zwischendurch rein.</p>
+      )}
+      {photos.length > 0 && (
+        <details className="group/manage mt-5 border-t border-white/10 pt-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[14px] font-semibold text-white/80">
+            <span>
+              Fotos verwalten
+              <span className="mt-0.5 block text-[12px] font-normal text-white/50">Unpassendes Foto? Hier ausblenden oder löschen.</span>
+            </span>
+            <span className="text-lg text-white/40 transition group-open/manage:rotate-45">+</span>
+          </summary>
+          <div className="mt-4">
+            <VbPhotoGrid eventId={event.id} photos={photos} toggle={setVbPhotoHiddenByCustomer.bind(null, params.token)} remove={deleteVbPhotoByCustomer.bind(null, params.token)} />
+            <p className="mt-3 text-xs text-white/40">Ausgeblendete Fotos verschwinden von Galerie und Foto-Wand (spätestens nach einer Minute) und lassen sich wieder einblenden. Der Papierkorb löscht ein Foto endgültig.</p>
+          </div>
+        </details>
+      )}
     </section>
   );
 
@@ -497,9 +534,9 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
           </section>
         )}
 
-        {phase !== "vorher" && !deleted && boardCard}
-
         {phase !== "vorher" && !deleted && photosCard}
+
+        {phase !== "vorher" && !deleted && boardCard}
 
         {/* Anpassen – eingeklappt, damit nichts überfordert */}
         {!deleted && phase !== "danach" && (
@@ -582,31 +619,6 @@ function Fold({ id, icon, title, sub, children }: { id: string; icon: LineIconNa
 }
 
 const VB_GOLD = "#c9a04e";
-
-function Step({ eyebrow, title, hint, how, icon = "sonstiges" }: { eyebrow?: string; title: string; hint: string; how?: { title: string; steps: string[] }; icon?: LineIconName }) {
-  return (
-    <div className="flex items-start gap-4">
-      <span className="vbx-tile flex h-12 w-12 flex-none items-center justify-center rounded-2xl">
-        <OccasionIcon id={icon} className="h-6 w-6" />
-      </span>
-      <div className="min-w-0 flex-1">
-        {eyebrow && <p className="vbx-eyebrow text-[11px] font-semibold uppercase tracking-[0.24em]">{eyebrow}</p>}
-        <h2 className="vb-display text-[1.4rem] font-semibold leading-snug text-white">{title}</h2>
-        <p className="mt-1 text-sm leading-relaxed text-white/60">{hint}</p>
-        {how && (
-          <details className="mt-2 text-sm">
-            <summary className="cursor-pointer text-xs font-semibold text-[color:var(--vbx-gold)] underline underline-offset-2">So funktioniert&apos;s</summary>
-            <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-white/70">
-              {how.steps.map((st) => (
-                <li key={st}>{st}</li>
-              ))}
-            </ol>
-          </details>
-        )}
-      </div>
-    </div>
-  );
-}
 
 /** Feiner goldener Lichtschwung (Deko). */
 function Swoosh({ className = "", small = false }: { className?: string; small?: boolean }) {
