@@ -38,6 +38,7 @@ import { getPlan } from "@/components/visionbooth/packages";
 import { invoiceTitle, listInvoices } from "@/lib/invoices";
 import type { LayoutProof } from "@/lib/types";
 import { getPhotoGame, photoGameAccess } from "@/lib/photo-game-server";
+import { backdropMissing, backdropState } from "@/lib/backdrop-server";
 
 export const dynamic = "force-dynamic";
 
@@ -222,6 +223,9 @@ export default async function DashboardPage() {
   const [payment, invoices] = paymentsTracked(booking) ? await Promise.all([getPaymentSummary(booking), listInvoices(booking.id)]) : [null, []];
   const staffUpsell = staffUpsellFor(booking);
   const contractMissing = contractRequired(booking) && !contract && daysUntil(booking.event_date) >= 0;
+  // Hintergrund gebucht, aber noch kein Motiv gewählt
+  const backdrop = await backdropState(booking.id);
+  const backdropOpen = backdropMissing(backdrop) && daysUntil(booking.event_date) >= 0;
 
   // Fortschritt passend zur Buchung
   const steps: { label: string; done: boolean; detail?: string }[] = [
@@ -233,6 +237,7 @@ export default async function DashboardPage() {
           { label: "Layout abgestimmt", done: approvalDone },
         ]
       : []),
+    ...(backdrop.booked ? [{ label: "Hintergrund-Motiv", done: Boolean(backdrop.motif), detail: backdrop.motif ?? undefined }] : []),
     ...(hasAudioGuestbook ? [{ label: "Bandansage", done: !audioGreetingMissing }] : []),
     { label: "Event Highlights", done: extrasDone },
   ];
@@ -275,6 +280,28 @@ export default async function DashboardPage() {
               </div>
             </div>
             <Button className="w-full flex-none sm:w-auto">Jetzt unterschreiben</Button>
+          </Link>
+        )}
+
+        {backdropOpen && (
+          <Link
+            href={`/dashboard/event-highlights?extra=${backdrop.extraId}`}
+            className="animate-fade-in-up flex flex-col items-start gap-3 rounded-2xl border border-gold-300 bg-gradient-to-br from-gold-50 to-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-card-hover sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-gradient-to-br from-gold-500 to-gold-600 text-white shadow-sm">
+                <SparkleIcon className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="font-medium text-anthracite-800">
+                  {t("Welches Motiv wünscht ihr euch für den Hintergrund?", "Welches Motiv wünschen Sie sich für den Hintergrund?")}
+                </p>
+                <p className="mt-0.5 text-sm text-anthracite-600">
+                  {t("Euer Hintergrund ist gebucht – sucht euch nur noch das Motiv aus.", "Ihr Hintergrund ist gebucht – bitte wählen Sie noch das Motiv aus.")}
+                </p>
+              </div>
+            </div>
+            <Button className="w-full flex-none sm:w-auto">Motiv auswählen</Button>
           </Link>
         )}
 

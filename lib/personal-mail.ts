@@ -23,6 +23,8 @@ export interface PersonalMailFacts {
   signer: string;
   /** Was bei der Gestaltung noch fehlt (Fotobox/Fotospiegel). */
   layoutMissing?: { layout: boolean; screen: boolean };
+  /** Hintergrund gebucht, Motiv fehlt noch */
+  backdropMissing?: boolean;
   /** Firmenkunde – Logo als Gestaltungsidee erwähnen. */
   business?: boolean;
 }
@@ -83,6 +85,7 @@ export function buildPersonalMail(id: PersonalTemplateId, f: PersonalMailFacts):
       const items = [
         (m.layout || !m.screen) && (du ? "Dein Foto-Layout auswählen" : "Foto-Layout auswählen"),
         m.screen && (du ? "Deinen Startbildschirm auswählen" : "Startbildschirm auswählen"),
+        f.backdropMissing && (du ? "Dein Motiv für den Hintergrund auswählen" : "Motiv für den Hintergrund auswählen"),
       ].filter(Boolean) as string[];
       const what = m.screen && m.layout ? "Foto-Layout & Startbildschirm" : m.screen ? "Startbildschirm" : "Foto-Layout";
       const ideas = f.business ? "z. B. mit Datum, Anlass oder Ihrem Firmenlogo" : du ? "z. B. mit euren Namen und dem Datum" : "z. B. mit Namen und Datum";

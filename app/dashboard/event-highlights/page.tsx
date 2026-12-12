@@ -41,8 +41,10 @@ export default async function EventHighlightsPage(props: { searchParams: Promise
   const sie = usesSie(booking);
   // Reihenfolge je Kundentyp; nur Extras, die zum gebuchten Gerät passen
   const devices = bookingDevices(booking);
+  // Bereits gebuchte Extras immer zeigen (z. B. Hintergrund, dessen Motiv noch gewählt werden muss)
+  const bookedIds = new Set(((selections ?? []) as BookingExtra[]).map((s) => s.extra_id));
   const allExtras = sortExtrasForAudience(
-    ((extras ?? []) as Extra[]).filter((e) => !coveredByPackages.has(e.name) && extraFitsBooking(e, devices)),
+    ((extras ?? []) as Extra[]).filter((e) => !coveredByPackages.has(e.name) && (bookedIds.has(e.id) || extraFitsBooking(e, devices))),
     sie
   );
   const allVariants = (variants ?? []) as ExtraVariant[];

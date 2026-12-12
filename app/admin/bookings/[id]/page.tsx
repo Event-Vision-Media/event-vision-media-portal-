@@ -1,4 +1,5 @@
 import { bookingDevices } from "@/lib/audience";
+import { BACKDROP_EXTRA_NAME } from "@/lib/backdrop-server";
 import { premiumLayoutIncluded } from "@/lib/catalog";
 import Link from "next/link";
 import { MediaReadyCard } from "@/components/admin/MediaReadyCard";
@@ -171,6 +172,9 @@ export default async function AdminBookingDetailPage(props: {
 
   const extraItems = (bookingExtrasData ?? []).map((be: any) => ({
     label: be.extra_variants?.name ? `${be.extras?.name} – ${be.extra_variants.name}` : be.extras?.name ?? "Extra",
+    // Hintergrund ohne Motiv: im Admin deutlich markieren
+    isBackdrop: be.extras?.name === BACKDROP_EXTRA_NAME,
+    motifMissing: be.extras?.name === BACKDROP_EXTRA_NAME && !be.extra_variants?.name,
     price: be.price,
     addedByAdmin: be.added_by_admin,
     isPersonalizedScreen: be.extras?.category === "Startbildschirm",
@@ -206,10 +210,13 @@ export default async function AdminBookingDetailPage(props: {
   const layoutDone = Boolean(booking.selected_layout_id);
   const extrasDone = Boolean(booking.extras_confirmed_at);
 
+  const backdropBooked = extraItems.some((e) => e.isBackdrop);
+  const backdropMotifMissing = extraItems.some((e) => e.motifMissing);
   const steps = [
     { label: "Startbildschirm", done: homeScreenDone },
     { label: "Layout ausgewählt", done: layoutDone },
     { label: "Layout-Freigabe", done: layoutApprovalDone },
+    ...(backdropBooked ? [{ label: "Hintergrund-Motiv", done: !backdropMotifMissing }] : []),
     { label: "Event Highlights", done: extrasDone },
   ];
   const doneCount = steps.filter((s) => s.done).length;
@@ -649,6 +656,9 @@ export default async function AdminBookingDetailPage(props: {
                   <div key={i} className="flex items-center justify-between border-b border-anthracite-50 pb-2 last:border-0 last:pb-0">
                     <span className="text-anthracite-700">
                       {item.label}
+                      {item.motifMissing && (
+                        <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Motiv noch offen</span>
+                      )}
                       {item.addedByAdmin && (
                         <span className="ml-1.5 text-xs text-anthracite-400">(vorab)</span>
                       )}

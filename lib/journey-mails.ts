@@ -9,6 +9,7 @@ import { PRODUCT_LABELS, daysUntil, handoverFor, hasDelivery, type DeviceKey } f
 import { dateFromText } from "@/lib/calendar";
 import { contractRequired, depositForBooking, fullPaymentTerms, isShortNotice, restDueDaysFor, SHORT_LAST_DAYS } from "@/lib/contract";
 import { logActivity } from "@/lib/activity-log";
+import { backdropMissing, backdropState } from "@/lib/backdrop-server";
 import { reviewReminderMail, galleryExpiryMail, gameReminderMail, photoGameReminderMail, returnReminderMail, greetingAdminMail, greetingReminderMail, rebookingMail, waitingInquiriesMail, cashReminderMail, pickupReminderMail, contractReminderMail, depositReminderMail, followupMail, reminderMail, restTransferReminderMail, sendEmail, type MailBooking } from "@/lib/email";
 import { getPaymentSummary } from "@/lib/payments";
 import { GALLERY_UNLOCK_DAYS, getAudioGreetingDeadline, type Booking } from "@/lib/types";
@@ -122,6 +123,7 @@ export async function openStepsFor(b: Booking): Promise<string[]> {
 
   if (hasPhotoDevice && !b.selected_home_screen_id) steps.push(sie ? "Startbildschirm auswählen" : "Deinen Startbildschirm auswählen");
   if (hasPhotoDevice && !b.selected_layout_id) steps.push(sie ? "Foto-Layout auswählen" : "Dein Foto-Layout auswählen");
+  if (backdropMissing(await backdropState(b.id))) steps.push(sie ? "Motiv für den Hintergrund auswählen" : "Dein Motiv für den Hintergrund auswählen");
 
   const names = await bookedExtraNamesFor(b.id);
   if (wifiOpen(wifiState(b, names)))

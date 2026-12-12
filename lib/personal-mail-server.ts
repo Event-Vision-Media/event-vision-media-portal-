@@ -71,6 +71,7 @@ export async function personalMailFacts(b: Booking): Promise<PersonalMailFacts> 
     deadlineLabel: deadlineFor(b.event_date),
     signer: "Dustin",
     layoutMissing: { layout: steps.some((s) => /Foto-Layout/.test(s)), screen: steps.some((s) => /Startbildschirm/.test(s)) },
+    backdropMissing: steps.some((s) => /Hintergrund/.test(s)),
     business: b.customer_type === "business",
   };
 }

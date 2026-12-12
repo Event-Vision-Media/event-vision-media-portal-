@@ -256,16 +256,16 @@ export function ExtrasSection({
                     <AvailabilityBadge info={cardAvailability} />
                   </div>
                 )}
-                {selection && (
+                {selection && extra.has_variants && !selectedVariant ? (
+                  <p className="mt-1.5 inline-block rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                    👉 Gebucht – {sie ? "bitte noch auswählen" : "bitte noch aussuchen"}
+                  </p>
+                ) : selection ? (
                   <p className="mt-1 text-xs font-medium text-emerald-600">
-                    {selection.added_by_admin
-                      ? selectedVariant || !extra.has_variants
-                        ? "✓ Bereits gebucht"
-                        : "✓ Bereits gebucht – Variante wählen"
-                      : "✓ Ausgewählt"}
+                    {selection.added_by_admin ? "✓ Bereits gebucht" : "✓ Ausgewählt"}
                     {selectedVariant ? `: ${selectedVariant.name}` : ""}
                   </p>
-                )}
+                ) : null}
               </div>
             </button>
           );
