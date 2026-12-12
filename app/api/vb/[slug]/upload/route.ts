@@ -18,6 +18,8 @@ const GAST_PER_DAY = 100;
  * Gäste-Upload: das fertige Foto (JPEG) kommt als roher Body – oder als multipart mit
  * „photo“ und optional „thumb“ (kleines Vorschaubild, im Browser erzeugt).
  * Header x-vb-guest = zufällige Geräte-Kennung aus dem Browser (nur fürs Limit).
+ * Header x-vb-upload-id = im Browser erzeugte Foto-ID: Wiederholungen nach Netzabbruch
+ * (Warteschlange im Handy) speichern das Foto nicht doppelt.
  */
 export async function POST(req: NextRequest, props: { params: Promise<{ slug: string }> }) {
   const params = await props.params;
@@ -47,6 +49,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   if (thumb && !isJpeg(thumb)) thumb = null;
 
   const supabase = createAdminClient();
+  const uploadId = (req.headers.get("x-vb-upload-id") ?? "").toLowerCase();
+  const clientId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(uploadId) ? uploadId : null;
+  const alreadySaved = async () =>
+    clientId ? Boolean((await supabase.from("vb_photos").select("id").eq("id", clientId).eq("event_id", event.id).maybeSingle()).data) : false;
+  // Schon angekommen (z. B. Antwort ging verloren und das Handy versucht es erneut) → einfach bestätigen
+  if (await alreadySaved()) return NextResponse.json({ ok: true, id: clientId, duplicate: true });
   const isGast = req.headers.get("x-vb-kind") === "gast";
   if (isGast && (!event.gallery_enabled || event.guest_uploads === false || !guestKey)) return NextResponse.json({ error: "Die Galerie ist für Uploads nicht freigegeben." }, { status: 403 });
   if (guestKey) {
@@ -63,9 +71,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     if (isGast && (perDay ?? 0) >= GAST_PER_DAY) return NextResponse.json({ error: `Du hast heute schon ${GAST_PER_DAY} Fotos geteilt – danke! Morgen geht's weiter.` }, { status: 429 });
   }
 
-  const id = randomUUID();
+  const id = clientId ?? randomUUID();
   const path = `${event.id}/${id}.jpg`;
-  const { error: upErr } = await supabase.storage.from(VB_BUCKET).upload(path, buf, { contentType: "image/jpeg", upsert: false });
+  const { error: upErr } = await supabase.storage.from(VB_BUCKET).upload(path, buf, { contentType: "image/jpeg", upsert: clientId !== null });
   if (upErr) {
     console.error("VisionBooth-Upload:", upErr);
     return NextResponse.json({ error: "Speichern fehlgeschlagen" }, { status: 500 });
@@ -87,6 +95,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     .from("vb_photos")
     .insert({ id, event_id: event.id, kind, style, file_path: path, thumb_path: thumbPath, guest_key: guestKey, challenge_id: challenge?.id ?? null });
   if (dbErr) {
+    // Zwei Versuche gleichzeitig: der andere war schneller – Foto ist gespeichert
+    if (await alreadySaved()) return NextResponse.json({ ok: true, id, duplicate: true });
     console.error("VisionBooth-Foto:", dbErr);
     await supabase.storage.from(VB_BUCKET).remove(thumbPath ? [path, thumbPath] : [path]);
     return NextResponse.json({ error: "Speichern fehlgeschlagen" }, { status: 500 });

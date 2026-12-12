@@ -30,7 +30,7 @@ import {
 } from "./frame";
 import { IconBack, IconCamera, IconCheck, IconFlip, IconGallery, IconRetake, IconShare, IconSparkles } from "./icons";
 import type { Challenge } from "./challenges";
-import { photoBody } from "./thumb";
+import { newUploadId, queueList, queuePut, queueRemove, sendUpload } from "./upload-queue";
 import { vbTrack } from "./site/vbTrack";
 import { LeadFormView, LeadTeaser } from "./LeadForm";
 import { RevealMoment, RevealPicker, useRevealState } from "./RevealGame";
@@ -79,10 +79,12 @@ interface Variant {
   uploadMsg?: string;
   /** ID des gespeicherten Fotos (für den Gästebuch-Gruß) */
   photoId?: string;
+  /** Feste Upload-ID (Warteschlange im Handy, keine Doppelten bei Wiederholung) */
+  uploadId?: string;
 }
 
 type Step = "start" | "kamera" | "ergebnis";
-type Upload = "aus" | "laeuft" | "ok" | "fehler";
+type Upload = "aus" | "laeuft" | "wartet" | "ok" | "fehler";
 
 function guestKey(): string {
   try {
@@ -115,6 +117,8 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
   const [consent, setConsent] = useState(false);
   /** Einmal gefragt und auf dem Handy gemerkt: „ja“ = Fotos landen automatisch in der Galerie */
   const [shareChoice, setShareChoice] = useState<"ja" | "nein" | null>(null);
+  /** Galerie-Frage vor dem ersten Foto: danach geht es mit dieser Aktion weiter (Kamera öffnen) */
+  const [shareAsk, setShareAsk] = useState<null | (() => void)>(null);
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
   const [standalone, setStandalone] = useState(true);
   const [iosHelp, setIosHelp] = useState(false);
@@ -217,6 +221,12 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
     } catch {
       /* privater Modus */
     }
+  }
+
+  /** Vor dem ersten Foto einmal fragen, ob die Fotos in die Galerie dürfen – dann landet jedes Foto sicher dort. */
+  function withShareChoice(go: () => void) {
+    if (event.galleryEnabled && shareChoice === null) setShareAsk(() => go);
+    else go();
   }
 
   // Beim Öffnen: gemerkte Galerie-Entscheidung, „letztes Event“ für visionbooth.de, App-Installation, Zählung
@@ -366,23 +376,33 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
     }
   }
 
-  /** force: Gast stellt ein bereits gemachtes Foto nachträglich in die Galerie (aktive Zustimmung per Tipp). */
+  /** force: Gast stellt ein bereits gemachtes Foto nachträglich in die Galerie (aktive Zustimmung per Tipp).
+   *  Das Foto kommt zuerst in die Warteschlange im Handy und bleibt dort, bis der Server es bestätigt –
+   *  so geht auch bei schlechtem Netz oder geschlossener App kein geteiltes Foto verloren. */
   async function uploadVariant(v: Variant, force = false) {
     if (!consent && !force) return;
-    setVariant(v.id, { upload: "laeuft" });
+    const uploadId = v.uploadId ?? newUploadId();
+    setVariant(v.id, { upload: "laeuft", uploadId });
+    const headers: Record<string, string> = { "x-vb-guest": guestKey() };
+    if (v.style) {
+      headers["x-vb-kind"] = "ki";
+      headers["x-vb-style"] = v.style;
+    }
+    const m = v.id === "original" ? missionRef.current : null;
+    if (m) headers["x-vb-challenge"] = m.id;
+    inFlight.current.add(uploadId);
     try {
-      const { body, multipart } = await photoBody(v.blob);
-      const headers: Record<string, string> = { "x-vb-guest": guestKey() };
-      if (!multipart) headers["content-type"] = "image/jpeg";
-      if (v.style) {
-        headers["x-vb-kind"] = "ki";
-        headers["x-vb-style"] = v.style;
+      await queuePut({ id: uploadId, slug: event.slug, data: await v.blob.arrayBuffer(), headers, createdAt: Date.now(), tries: 0 }).catch(() => undefined);
+      const r = await sendUpload(event.slug, uploadId, v.blob, headers);
+      if (!r.ok) {
+        if (r.permanent) {
+          await queueRemove(uploadId);
+          setVariant(v.id, { upload: "fehler", uploadMsg: r.error });
+        } else setVariant(v.id, { upload: "wartet" });
+        return;
       }
-      const m = v.id === "original" ? missionRef.current : null;
-      if (m) headers["x-vb-challenge"] = m.id;
-      const res = await fetch(`/api/vb/${event.slug}/upload`, { method: "POST", headers, body });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Upload fehlgeschlagen");
+      await queueRemove(uploadId);
+      const data = r.data;
       setVariant(v.id, { upload: "ok", photoId: typeof data?.id === "string" ? data.id : undefined });
       if (m && data?.mission) {
         missionRef.current = null;
@@ -393,10 +413,52 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
         setConfetti((n) => n + 1);
         buzz([30, 60, 30, 60, 90]);
       }
-    } catch (e: any) {
-      setVariant(v.id, { upload: "fehler", uploadMsg: e?.message || "Upload fehlgeschlagen" });
+    } finally {
+      inFlight.current.delete(uploadId);
     }
   }
+
+  /** Wartende Fotos nachladen – beim Öffnen, wenn das Netz zurück ist, beim Zurückkehren in die App und regelmäßig. */
+  const inFlight = useRef(new Set<string>());
+  const flushing = useRef(false);
+  const flushQueue = useCallback(async () => {
+    if (flushing.current) return;
+    flushing.current = true;
+    try {
+      for (const q of await queueList(event.slug)) {
+        if (inFlight.current.has(q.id)) continue;
+        inFlight.current.add(q.id);
+        try {
+          const r = await sendUpload(event.slug, q.id, new Blob([q.data], { type: "image/jpeg" }), q.headers);
+          if (r.ok || r.permanent) {
+            await queueRemove(q.id);
+            setVariants((list) => list.map((x) => (x.uploadId === q.id ? { ...x, upload: r.ok ? "ok" : "fehler", uploadMsg: r.error, photoId: typeof r.data?.id === "string" ? r.data.id : x.photoId } : x)));
+          } else {
+            await queuePut({ ...q, tries: q.tries + 1 });
+            if (r.error === "Keine Verbindung") break; // offline – später weiter
+          }
+        } finally {
+          inFlight.current.delete(q.id);
+        }
+      }
+    } finally {
+      flushing.current = false;
+    }
+  }, [event.slug]);
+
+  useEffect(() => {
+    if (!event.galleryEnabled) return;
+    flushQueue();
+    const onVisible = () => document.visibilityState === "visible" && flushQueue();
+    window.addEventListener("online", flushQueue);
+    document.addEventListener("visibilitychange", onVisible);
+    const t = setInterval(flushQueue, 20_000);
+    return () => {
+      window.removeEventListener("online", flushQueue);
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(t);
+    };
+  }, [event.galleryEnabled, flushQueue]);
 
   function setVariant(id: string, patch: Partial<Variant>) {
     setVariants((list) => list.map((x) => (x.id === id ? { ...x, ...patch } : x)));
@@ -720,7 +782,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
           </div>
 
           <div className="vb-in mt-8 space-y-4" style={{ animationDelay: "320ms" }}>
-            <button onClick={() => setStep("kamera")} className="vb-btn flex w-full items-center justify-center gap-2.5 rounded-full py-[18px] text-[17px] font-bold">
+            <button onClick={() => withShareChoice(() => setStep("kamera"))} className="vb-btn flex w-full items-center justify-center gap-2.5 rounded-full py-[18px] text-[17px] font-bold">
               <IconCamera className="h-6 w-6" />
               Foto machen
             </button>
@@ -1051,6 +1113,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
                 In der Event-Galerie · <span className="underline underline-offset-2">ansehen</span>
               </a>
             )}
+            {current.upload === "wartet" && "Gerade kein Netz – dein Foto kommt automatisch in die Galerie, sobald Internet da ist. Du kannst einfach weitermachen."}
             {current.upload === "fehler" && `Galerie-Upload hat nicht geklappt (${current.uploadMsg}) – speichern geht trotzdem.`}
             {current.upload === "aus" && event.galleryEnabled && shareChoice !== null && (
               <button
@@ -1095,10 +1158,44 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
           onDone={(task) => {
             setWheelOpen(false);
             setWheelTask(task);
-            if (step === "ergebnis") again();
-            else setStep("kamera");
+            withShareChoice(() => (step === "ergebnis" ? again() : setStep("kamera")));
           }}
         />
+      )}
+
+      {shareAsk && (
+        <Sheet title="Bevor es losgeht 📸" onClose={() => setShareAsk(null)}>
+          <p className="text-[15px] leading-relaxed text-white/80">
+            Sollen deine Fotos in die <strong className="text-white">Event-Galerie</strong>? Dann haben die Gastgeber am Ende alle Erinnerungen an einem Ort – und alle Gäste können sie ansehen.
+          </p>
+          <div className="mt-5 space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                const go = shareAsk;
+                decideShare(true);
+                setShareAsk(null);
+                go();
+              }}
+              className="vb-btn w-full rounded-full py-3.5 text-[16px] font-bold"
+            >
+              Ja, Fotos teilen 💛
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const go = shareAsk;
+                decideShare(false);
+                setShareAsk(null);
+                go();
+              }}
+              className="vb-glass w-full rounded-full py-3 text-[14px] font-semibold text-white/80"
+            >
+              Nur für mich
+            </button>
+          </div>
+          <p className="mt-3 text-center text-[11px] text-white/50">Gilt für deine Fotos bei diesem Event · jederzeit änderbar · automatisch gelöscht am {new Date(event.deleteAfter).toLocaleDateString("de-DE")}</p>
+        </Sheet>
       )}
 
       {sheet === "missionen" && (
