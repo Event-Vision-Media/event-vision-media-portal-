@@ -17,6 +17,7 @@ import {
   FRAME_H,
   FRAME_W,
   loadVbFonts,
+  onArtReady,
   preloadArt,
   onAccent, uiAccent,
   STORY_H,
@@ -134,6 +135,9 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiLeft, setAiLeft] = useState<number | null>(null);
   const [canShare, setCanShare] = useState(false);
+  /** iPhone/iPad: Speichern läuft über „Bild sichern“ im Teilen-Menü */
+  const [isApple, setIsApple] = useState(false);
+  useEffect(() => setIsApple(/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)), []);
   const [confetti, setConfetti] = useState(0);
   const [waitIdx, setWaitIdx] = useState(0);
   // Foto-Missionen
@@ -806,18 +810,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
             {event.aiStyles.some((s) => STYLE_PREVIEW.has(s.key)) ? (
               <StyleFan styles={event.aiStyles.filter((s) => STYLE_PREVIEW.has(s.key))} />
             ) : (
-            <div className="vb-in mt-9 grid w-full grid-cols-3 gap-2" style={{ animationDelay: "240ms" }}>
-              {[
-                { icon: <IconCamera className="h-6 w-6" />, label: "Foto" },
-                ...(event.aiStyles.length ? [{ icon: <IconSparkles className="h-6 w-6" />, label: "KI-Magie" }] : [{ icon: <IconGallery className="h-6 w-6" />, label: "Galerie" }]),
-                { icon: <IconShare className="h-6 w-6" />, label: "Teilen" },
-              ].map((s) => (
-                <div key={s.label} className="vb-glass flex flex-col items-center gap-2 rounded-2xl py-4">
-                  <span style={{ color: gold }}>{s.icon}</span>
-                  <span className="text-xs font-semibold text-white/85">{s.label}</span>
-                </div>
-              ))}
-            </div>
+            <FramePeek options={opts(false)} />
             )}
           </div>
 
@@ -1133,6 +1126,14 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
               <IconRetake className="h-6 w-6" />
             </button>
           </div>
+          {canShare &&
+            (isApple ? (
+              <p className="-mt-1 text-center text-[12px] text-white/60">💡 Zum Speichern im Menü <strong className="text-white/85">„Bild sichern“</strong> tippen – dann ist es in deinen Fotos.</p>
+            ) : (
+              <a href={current.url} download="visionbooth.jpg" className="-mt-1 text-center text-[13px] font-semibold text-white/70 underline underline-offset-4">
+                Nur aufs Handy speichern
+              </a>
+            ))}
 
           {!standalone && !event.probe && (
             <button onClick={installApp} className="vb-glass -mt-1 flex items-center justify-center gap-2 rounded-full py-3 text-[14px] font-semibold text-white/90">
@@ -1141,7 +1142,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
           )}
           <button onClick={shareStory} className="vb-glass -mt-1 flex items-center justify-center gap-2 rounded-full py-3 text-[14px] font-semibold text-white/90">
             <span className="inline-block h-4 w-[9px] rounded-[3px] border-[1.5px] border-current" aria-hidden />
-            Als Story teilen (Instagram &amp; WhatsApp)
+            Story-Format für Instagram &amp; WhatsApp
           </button>
 
           {event.leads && !leadDone && <LeadTeaser lead={event.leads} onOpen={() => setSheet("kontakt")} />}
@@ -1383,5 +1384,35 @@ function NameNudge({ onSave, onSkip }: { onSave: (name: string) => Promise<strin
         Lieber nicht
       </button>
     </form>
+  );
+}
+
+/** Startseite: Beispielfoto im echten Rahmen des Events – zeigt sofort, was der Gast bekommt. */
+function FramePeek({ options }: { options: FrameOptions }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [fonts, setFonts] = useState<FrameOptions["fonts"]>();
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const i = new Image();
+    i.onload = () => setImg(i);
+    i.src = "/visionbooth/stile/original.webp";
+    loadVbFonts(ref.current?.parentElement ?? null).then(setFonts);
+    return onArtReady(() => setTick((n) => n + 1));
+  }, []);
+  const { template, text, subtext, accent, logo } = options;
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || !img) return;
+    drawFrame(c.getContext("2d")!, img, img.naturalWidth, img.naturalHeight, { template, text, subtext, accent, logo, mirror: false, fonts: fonts ?? options.fonts });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [img, fonts, tick, template, text, subtext, accent, logo]);
+  return (
+    <div className="vb-in mt-8 w-full" style={{ animationDelay: "240ms" }}>
+      <div className="relative mx-auto w-[190px] -rotate-[4deg]">
+        <canvas ref={ref} width={FRAME_W} height={FRAME_H} className={`block w-full rounded-xl shadow-[0_24px_50px_-18px_rgba(0,0,0,0.95)] ring-1 ring-white/15 transition-opacity duration-500 ${img ? "opacity-100" : "opacity-0"}`} aria-label="So sieht dein Foto mit Rahmen aus" />
+      </div>
+      <p className="mt-4 text-[13px] text-white/60">So sieht dein Foto aus · speichern &amp; teilen</p>
+    </div>
   );
 }
