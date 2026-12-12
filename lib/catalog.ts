@@ -200,6 +200,17 @@ export const MAX_EVENT_DAYS = 6;
 
 export type Handover = "lieferung" | "abholung" | "versand";
 
+/**
+ * LOVE XXL zur Selbstabholung: Abholung am Vortag, Rückgabe am Tag danach.
+ * Die Buchstaben sind in dieser Zeit belegt (Verfügbarkeit); die Termine im Mietvertrag
+ * lassen sich deshalb nur in diesem Rahmen wählen (lib/slots.ts).
+ */
+export const LOVE_PICKUP_PACKAGE = "love-abholung";
+/** Zusätzlich belegte Tage vor/nach dem Event je Gerät (bisher nur LOVE zur Selbstabholung). */
+export function deviceBuffer(device: DeviceKey, packageIds: string[]): { before: number; after: number } {
+  return device === "love" && packageIds.includes(LOVE_PICKUP_PACKAGE) ? { before: 1, after: 1 } : { before: 0, after: 0 };
+}
+
 /** Wie kommt das Gerät zum Mieter? */
 export function handoverFor(device: DeviceKey, packageId: string | undefined, extraIds: Set<string>): Handover {
   if (device === "audio") {

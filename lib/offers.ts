@@ -146,7 +146,7 @@ export async function buildOfferItems(b: any, input: OfferInput): Promise<{ erro
   if (addPk.length || addEx.length) {
     const days = items.days ?? b.event_days ?? 1;
     if (addPk.length) {
-      const { available, busy } = await checkDeviceAvailability(addPk.map((p) => p.product), b.event_date, days, b.id);
+      const { available, busy } = await checkDeviceAvailability(addPk.map((p) => p.product), b.event_date, days, b.id, addPk.map((p) => p.id));
       if (!available) return { error: `Am Termin schon vergeben: ${busy.map((k) => PRODUCT_LABELS[k]).join(", ")}.`, added };
     }
     const pkIds = [...curPk.map((p) => p.id), ...addPk.map((p) => p.id)];

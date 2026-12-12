@@ -13,6 +13,7 @@ import {
   PRODUCT_TYPE_BY_DEVICE,
   priceSelection,
   daysUntil,
+  deviceBuffer,
   hasDelivery,
   pickupSummary,
   travelSummary,
@@ -68,13 +69,16 @@ export async function checkDeviceAvailability(
   devices: DeviceKey[],
   start: string,
   days: number,
-  excludeBookingId?: string
+  excludeBookingId?: string,
+  /** Pakete der angefragten Buchung – z. B. LOVE zur Selbstabholung belegt auch Vortag und Folgetag */
+  requestPackageIds: string[] = []
 ): Promise<{ available: boolean; busy: DeviceKey[]; lastOne: DeviceKey[] }> {
   if (devices.length === 0) return { available: true, busy: [], lastOne: [] };
   const supabase = createAdminClient();
   const end = addDays(start, days - 1);
-  // Mehrtages-Buchungen können bis zu 5 Tage vor "start" beginnen.
-  const windowStart = addDays(start, -5);
+  // Mehrtages-Buchungen können bis zu 5 Tage vor "start" beginnen; dazu je 1 Tag Puffer (Abholung/Rückgabe)
+  const windowStart = addDays(start, -7);
+  const windowEnd = addDays(end, 2);
 
   const [{ data: stock }, { data: bookings }] = await Promise.all([
     supabase.from("device_stock").select("device_key, total").in("device_key", devices),
@@ -83,7 +87,7 @@ export async function checkDeviceAvailability(
       .select("id, event_date, event_days, product_type, inquiry_items, lifecycle")
       .in("lifecycle", BLOCKING_LIFECYCLES)
       .gte("event_date", windowStart)
-      .lte("event_date", end),
+      .lte("event_date", windowEnd),
   ]);
 
   const totals = new Map((stock ?? []).map((s) => [s.device_key as DeviceKey, s.total as number]));
@@ -107,13 +111,15 @@ export async function checkDeviceAvailability(
   for (const device of devices) {
     const total = totals.get(device) ?? 1;
     let minFree = total;
-    // Für jeden Tag im gewünschten Zeitraum die Belegung zählen.
-    for (let i = 0; i < days; i++) {
+    const req = deviceBuffer(device, requestPackageIds);
+    // Für jeden Tag im gewünschten Zeitraum (inkl. Abhol-/Rückgabetag) die Belegung zählen.
+    for (let i = -req.before; i < days + req.after; i++) {
       const day = addDays(start, i);
       const used = (bookings ?? []).filter((b) => {
         if (b.id === excludeBookingId) return false;
-        const bStart = b.event_date as string;
-        const bEnd = addDays(bStart, Math.max(1, b.event_days ?? 1) - 1);
+        const pad = deviceBuffer(device, ((b.inquiry_items?.packages ?? []) as { id: string }[]).map((p) => p.id));
+        const bStart = addDays(b.event_date as string, -pad.before);
+        const bEnd = addDays(b.event_date as string, Math.max(1, b.event_days ?? 1) - 1 + pad.after);
         return day >= bStart && day <= bEnd && devicesOfBooking(b, extraDevices).includes(device);
       }).length;
       minFree = Math.min(minFree, total - used);
@@ -206,7 +212,7 @@ export async function createBookingFromInquiry(input: InquiryInput, opts: { viaA
   if (priced.packages.length === 0) throw new Error("no_packages");
 
   const devices = priced.packages.map((p) => p.product);
-  const { available, busy } = await checkDeviceAvailability(devices, input.eventDate, priced.days);
+  const { available, busy } = await checkDeviceAvailability(devices, input.eventDate, priced.days, undefined, priced.packages.map((p) => p.id));
   const shortNotice = daysUntil(input.eventDate) < MIN_LEAD_DAYS;
   // Im Admin angelegt (z. B. telefonische Buchung): Vorlauf egal, nur die Verfügbarkeit zählt
   const lifecycle = available && (!shortNotice || opts.viaAdmin) ? "reserviert" : "anfrage";

@@ -1,3 +1,5 @@
+import { LOVE_PICKUP_PACKAGE } from "@/lib/catalog";
+
 // Zeitfenster für Aufbau/Übergabe und Abbau/Rückgabe im Mietvertrag –
 // feste Auswahl statt Freitext, damit Kalender & Abo immer exakte Zeiten haben.
 
@@ -59,6 +61,7 @@ export function planSlots(b: {
   delivery_time?: string | null;
   pickup_date?: string | null;
   pickup_time?: string | null;
+  inquiry_items?: { packages?: { id: string }[] } | null;
 }): SlotPlan {
   const lastDay = shiftDate(b.event_date, Math.max(1, b.event_days ?? 1) - 1);
   const night = b.pickup === "nacht" || b.pickup === "spaetnacht" ? b.pickup : null;
@@ -80,11 +83,14 @@ export function planSlots(b: {
   if (b.delivery_date) handover = { date: b.delivery_date, from: dt ?? handover.from, to: dt ? plus(dt, 1) : handover.to };
   if (b.pickup_date) ret = { date: b.pickup_date, from: pt ?? ret.from, to: pt ? plus(pt, 1) : ret.to };
 
+  // LOVE XXL zur Selbstabholung: nur Vortag bzw. Tag danach – so lange sind die Buchstaben belegt
+  const loveSelf = !b.delivered && (b.inquiry_items?.packages ?? []).some((p) => p.id === LOVE_PICKUP_PACKAGE);
+  const span = loveSelf ? 1 : 3;
   return {
     handover,
     ret,
-    handoverRange: [shiftDate(b.event_date, -3), b.event_date],
-    retRange: [lastDay, shiftDate(lastDay, 3)],
+    handoverRange: [shiftDate(b.event_date, -span), b.event_date],
+    retRange: [lastDay, shiftDate(lastDay, span)],
     lastDay,
     nightBooked: night,
     delivered: b.delivered,

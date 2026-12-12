@@ -43,8 +43,9 @@ export async function confirmBooking(
   if (!["anfrage", "reserviert"].includes(b.lifecycle)) return { error: "Diese Anfrage wurde bereits bearbeitet." };
 
   if (!opts.force) {
-    const devices = ((b.inquiry_items?.packages ?? []) as { product: DeviceKey }[]).map((p) => p.product);
-    const { available } = await checkDeviceAvailability(devices, b.event_date, b.event_days ?? 1, b.id);
+    const pk = (b.inquiry_items?.packages ?? []) as { id: string; product: DeviceKey }[];
+    const devices = pk.map((p) => p.product);
+    const { available } = await checkDeviceAvailability(devices, b.event_date, b.event_days ?? 1, b.id, pk.map((p) => p.id));
     if (!available) {
       return { error: "Ein Gerät ist an diesem Termin bereits belegt. Trotzdem bestätigen?", busy: true };
     }

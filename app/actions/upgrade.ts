@@ -95,7 +95,7 @@ export async function addDevicePackage(packageId: string): Promise<UpgradeResult
   if ((items?.packages ?? []).some((p) => p.product === pkg.product)) return { error: "Dieses Gerät ist schon gebucht." };
 
   const days = items?.days ?? booking.event_days ?? 1;
-  const { available } = await checkDeviceAvailability([pkg.product], booking.event_date, days, booking.id);
+  const { available } = await checkDeviceAvailability([pkg.product], booking.event_date, days, booking.id, [...packageIds, pkg.id]);
   if (!available) return { error: `Der ${PRODUCT_LABELS[pkg.product]} ist an eurem Termin leider schon vergeben.` };
 
   // Bisher evtl. nur Selbstabholung – jetzt liefern wir: Anfahrt berechnen, Abholung am Folgetag
