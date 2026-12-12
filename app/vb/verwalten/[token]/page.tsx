@@ -26,6 +26,8 @@ import { CopyField } from "@/components/admin/CopyField";
 import { LANDLORD } from "@/lib/contract";
 import { relevantGames } from "@/components/visionbooth/packages";
 import { VbAppBar } from "@/components/visionbooth/customer/VbAppBar";
+import { VbFramePreview } from "@/components/visionbooth/customer/VbFramePreview";
+import { VbOpenOnHash } from "@/components/visionbooth/customer/VbOpenOnHash";
 
 export const dynamic = "force-dynamic";
 
@@ -104,9 +106,177 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
   const status = deleted ? "Abgeschlossen" : closed ? (closed.includes("öffnet") ? "Startet bald" : closed.includes("noch nicht") ? "In Vorbereitung" : "Beendet") : "Live";
 
   const card = "vbx-card p-6 sm:p-8";
+  const box = "rounded-2xl border border-white/10 bg-white/[0.025] p-5";
+  // Die Seite zeigt immer nur, was gerade zählt: vorher (vorbereiten & freuen) · heute (live) · danach (Fotos)
+  const phase: "vorher" | "heute" | "danach" = deleted || (daysToEvent !== null && daysToEvent < 0) || status === "Beendet" ? "danach" : daysToEvent === 0 ? "heute" : "vorher";
+  const stillOpen = !closed && !deleted;
+  const activeGames = [
+    parseChallenges(event.challenges).length > 0 && "Foto-Missionen",
+    parseWheel(event.wheel).enabled && "Glücksrad",
+    Boolean(event.guestbook) && "Gästebuch",
+    parseReveal(event.reveal).enabled && "Tippspiel",
+    parseLeadConfig(event.leads).enabled && "Gewinnspiel",
+  ].filter(Boolean) as string[];
+  const galleryUrl = `${guestUrl}/galerie`;
+  const probeUrl = `/vb/${event.slug}?probe=${probeKey}`;
+  const aufstellerUrl = `/vb/verwalten/${params.token}/aufsteller`;
+  const frameTitle = event.frame_text || event.title;
+
+  const stats = (
+    <div className="mt-5 grid grid-cols-3 gap-2.5">
+      {(
+        [
+          [photoTotal ?? 0, "Fotos", "image"],
+          [guestCount, "Gäste dabei", "users"],
+          [event.ai_enabled && event.ai_limit > 0 ? `${aiDone ?? 0}` : greetTotal ?? 0, event.ai_enabled && event.ai_limit > 0 ? "KI-Bilder" : "Grüße", event.ai_enabled && event.ai_limit > 0 ? "sparkle" : "heart"],
+        ] as const
+      ).map(([v, l, icon]) => (
+        <div key={l} className="vbx-row rounded-2xl px-3 py-3.5">
+          <div className="flex items-center gap-2">
+            <OccasionIcon id={icon} className="h-5 w-5 text-[color:var(--vbx-gold)]" />
+            <span className="vb-display text-2xl font-semibold leading-none text-white">{v}</span>
+          </div>
+          <div className="mt-2 text-[10.5px] font-medium uppercase tracking-[0.14em] text-white/55">{l}</div>
+        </div>
+      ))}
+    </div>
+  );
+
+  // Spiele (Inhalt des Bereichs „Spiele“): passend zum Anlass oben, der Rest eingeklappt
+  const games = (() => {
+    const missions = () => (
+      <section key="m" className={box}>
+        <Step icon="target" title="Foto-Missionen & Bestenliste" hint="Foto-Aufgaben mit Punkten – jeder sieht seine Punkte und die Bestenliste direkt auf dem Handy." how={GAME_HOW.missions} />
+        <div className="mt-5">
+          <VbChallengesEditor action={updateVbChallenges.bind(null, params.token)} initial={parseChallenges(event.challenges)} galleryEnabled={event.gallery_enabled} />
+        </div>
+      </section>
+    );
+    const wheel = () => (
+      <section key="w" className={box}>
+        <Step icon="wheel" title="Foto-Glücksrad" hint="Gäste drehen am Rad und bekommen eine lustige Foto-Aufgabe – spontan und ohne Punkte." how={GAME_HOW.wheel} />
+        <div className="mt-5">
+          <VbWheelEditor action={updateVbWheel.bind(null, params.token)} initial={parseWheel(event.wheel)} defaults={wheelDefaultFor(event.occasion)} />
+        </div>
+      </section>
+    );
+    const guestbook = () => (
+      <section key="g" className={box}>
+        <Step icon="heart" title="Gästebuch-Grüße" hint="Gäste schreiben zum Foto einen kurzen Gruß – am Ende habt ihr ein Gästebuch mit Fotos zum Drucken." how={GAME_HOW.guestbook} />
+        <div className="mt-5">
+          <VbGuestbookEditor action={updateVbGuestbook.bind(null, params.token)} enabled={Boolean(event.guestbook)} galleryEnabled={event.gallery_enabled} greetings={greetings} total={greetTotal ?? 0} bookUrl={`/vb/verwalten/${params.token}/gaestebuch`} />
+        </div>
+      </section>
+    );
+    const reveal = () => (
+      <section key="r" className={box}>
+        <Step icon="babyparty" title="Tippspiel / Gender Reveal" hint="Junge oder Mädchen? Gäste tippen auf dem Handy, ihr löst live auf." how={GAME_HOW.reveal} />
+        <div className="mt-5">
+          <VbRevealEditor action={updateVbReveal.bind(null, params.token)} initial={parseReveal(event.reveal)} counts={tips} />
+        </div>
+      </section>
+    );
+    const leads = () => (
+      <section key="l" className={box}>
+        <Step icon="gift" title="Kontakte & Gewinnspiel" hint="Für Firmen-Events: Gäste tragen sich freiwillig ein – ihr bekommt die Kontakte als CSV." how={GAME_HOW.leads} />
+        <div className="mt-5">
+          <VbLeadsEditor action={updateVbLeads.bind(null, params.token)} initial={parseLeadConfig(event.leads)} count={leadCount} csvUrl={`/api/vb/verwalten/${params.token}/kontakte`} />
+        </div>
+      </section>
+    );
+    const items = [
+      { key: "missions", label: "Missionen", top: fit.missions || parseChallenges(event.challenges).length > 0, render: missions },
+      { key: "wheel", label: "Glücksrad", top: Boolean(fit.wheel) || parseWheel(event.wheel).enabled, render: wheel },
+      { key: "guestbook", label: "Gästebuch", top: Boolean(fit.guestbook) || Boolean(event.guestbook) || (greetTotal ?? 0) > 0, render: guestbook },
+      { key: "leads", label: "Gewinnspiel", top: fit.leads || parseLeadConfig(event.leads).enabled, render: leads },
+      { key: "reveal", label: "Tippspiel", top: fit.reveal || parseReveal(event.reveal).enabled, render: reveal },
+    ];
+    const top = items.filter((i) => i.top);
+    const more = items.filter((i) => !i.top);
+    return (
+      <div className="space-y-4">
+        {top.map((i) => i.render())}
+        {more.length > 0 && (
+          <details className={`group ${box}`}>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-white">
+              <span>
+                Weitere Spiele
+                <span className="mt-0.5 block text-xs font-normal text-white/50">{more.map((i) => i.label).join(" · ")}</span>
+              </span>
+              <span className="text-xl text-white/40 transition group-open:rotate-45">+</span>
+            </summary>
+            <div className="mt-4 space-y-4">{more.map((i) => i.render())}</div>
+          </details>
+        )}
+      </div>
+    );
+  })();
+
+  const share = (
+    <div className="space-y-5">
+      <div className="grid gap-5 sm:grid-cols-[1fr_170px]">
+        <div className="space-y-4">
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">Gäste-Link</p>
+            <CopyField value={guestUrl} />
+            {event.opens_at && event.closes_at && <p className="mt-1.5 text-xs text-white/45">Aktiv vom {fmtDate(event.opens_at)} bis {fmtDate(event.closes_at)}</p>}
+          </div>
+          {event.gallery_enabled && (
+            <div>
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">Galerie-Link (für nach dem Event)</p>
+              <CopyField value={galleryUrl} />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <a href={aufstellerUrl} target="_blank" className="vb-btn inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold">
+              <OccasionIcon id="qr" className="h-[18px] w-[18px]" /> QR-Aufsteller drucken
+            </a>
+            <VbQrDownload svg={qrSvg} name={`visionbooth-${event.slug}`} />
+          </div>
+        </div>
+        <div className="vbx-keep-light mx-auto w-40 rounded-2xl p-3" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+      </div>
+      {event.wall_enabled && (
+        <details className="group vbx-row rounded-2xl p-4 text-sm">
+          <summary className="flex cursor-pointer list-none items-center gap-3 font-semibold text-white">
+            <OccasionIcon id="tv" className="h-5 w-5 text-[color:var(--vbx-gold)]" />
+            Foto-Wand auf dem Fernseher zeigen
+            <span className="ml-auto text-lg text-white/40 transition group-open:rotate-45">+</span>
+          </summary>
+          <p className="mt-3 leading-relaxed text-white/70">{WALL_INFO.intro}</p>
+          <div className="mt-3">
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">Link zur Foto-Wand</p>
+            <CopyField value={`${guestUrl}/wall`} />
+          </div>
+          <ol className="mt-4 space-y-2.5 text-white/70">
+            {WALL_INFO.ways.map((w, i) => (
+              <li key={w.title} className="flex gap-3">
+                <span className="vbx-badge flex h-5 w-5 flex-none items-center justify-center rounded-full text-[11px] font-bold">{i + 1}</span>
+                <span>
+                  <strong className="text-white">{w.title}:</strong> {w.text}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-3 text-xs text-white/45">Neue Fotos erscheinen automatisch – niemand muss etwas bedienen. Tipp: Vorher einmal kurz testen, ob der Fernseher den Link öffnet.</p>
+        </details>
+      )}
+    </div>
+  );
+
+  const photosCard = (
+    <section className={card}>
+      <Step icon="camera" title="Alle Fotos" hint="Hier seht ihr alle Fotos, die eure Gäste mit allen teilen. Ihr könnt einzelne ausblenden oder löschen." />
+      <div className="mt-5">
+        <VbPhotoGrid eventId={event.id} photos={photos} toggle={setVbPhotoHiddenByCustomer.bind(null, params.token)} remove={deleteVbPhotoByCustomer.bind(null, params.token)} />
+      </div>
+      <p className="mt-3 text-xs text-white/40">Ausgeblendete Fotos verschwinden von Galerie und Foto-Wand (spätestens nach einer Minute) und lassen sich wieder einblenden. Der Papierkorb löscht ein Foto endgültig.</p>
+    </section>
+  );
 
   return (
     <main className="vb vbx pb-24" style={{ ["--a" as string]: VB_GOLD, ["--ink" as string]: "#0d0d0f" }}>
+      <VbOpenOnHash />
       <div className="vb-aurora" aria-hidden />
       <Swoosh className="pointer-events-none absolute -right-24 top-0 h-[420px] w-[520px] opacity-60" />
 
@@ -120,7 +290,7 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
         <div className="relative mt-5">
           <VbHeroArt className="pointer-events-none absolute -right-4 -top-7 w-[132px] opacity-95 sm:-top-10 sm:w-[220px]" />
           <div className="relative pr-[112px] sm:pr-[210px]">
-            <h1 className="vb-display vb-gold-text text-[2.35rem] font-semibold leading-[1.06] sm:text-5xl">{event.frame_text || event.title}</h1>
+            <h1 className="vb-display vb-gold-text text-[2.35rem] font-semibold leading-[1.06] sm:text-5xl">{frameTitle}</h1>
             <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-white/75">
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${status === "Live" ? "bg-emerald-400/15 text-emerald-200" : "vbx-chip"}`}>{status}</span>
               {event.event_date && <span>{fmtDate(event.event_date)}</span>}
@@ -133,91 +303,111 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
             )}
           </div>
         </div>
-        {event.opens_at && event.closes_at && (
-          <p className="mt-3 flex items-center gap-2 text-[13px] text-white/55">
-            <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--vbx-gold)]" aria-hidden />
-            Gäste-Link aktiv {fmtDate(event.opens_at)} – {fmtDate(event.closes_at)}
-          </p>
-        )}
-
-        <div className="mt-6 grid grid-cols-3 gap-2.5">
-          {(
-            [
-              [photoTotal ?? 0, "Fotos", "image"],
-              [guestCount, "Gäste dabei", "users"],
-              [aiDone ?? 0, "KI-Bilder", "sparkle"],
-            ] as const
-          ).map(([v, l, icon]) => (
-            <div key={l} className="vbx-card rounded-2xl px-3 py-3.5">
-              <div className="flex items-center gap-2">
-                <OccasionIcon id={icon} className="h-5 w-5 text-[color:var(--vbx-gold)]" />
-                <span className="vb-display text-2xl font-semibold leading-none text-white">{v}</span>
-              </div>
-              <div className="mt-2 text-[10.5px] font-medium uppercase tracking-[0.14em] text-white/55">{l}</div>
-            </div>
-          ))}
-        </div>
-
-        {!deleted && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            <a href={`/vb/${event.slug}?probe=${probeKey}`} target="_blank" className="vb-btn inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold">
-              <OccasionIcon id="camera" className="h-[18px] w-[18px]" /> Probefoto machen
-            </a>
-            <a href={`/vb/verwalten/${params.token}/aufsteller`} target="_blank" className="vbx-chip inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold">
-              <OccasionIcon id="qr" className="h-[18px] w-[18px] text-[color:var(--vbx-gold)]" /> QR-Aufsteller
-            </a>
-            {event.wall_enabled && (
-              <a href={`/vb/${event.slug}/wall`} target="_blank" className="vbx-chip inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold">
-                <OccasionIcon id="tv" className="h-[18px] w-[18px] text-[color:var(--vbx-gold)]" /> Foto-Wand
-              </a>
-            )}
-          </div>
-        )}
-        {!deleted && <VbAppBar token={params.token} />}
       </header>
 
       <div className="relative mx-auto mt-2 max-w-4xl space-y-5 px-4">
-        {!deleted && (
-          <nav className={card} aria-label="So wird eure VisionBooth startklar">
-            <p className="vbx-eyebrow text-[11px] font-semibold uppercase tracking-[0.26em]">In 3 Schritten startklar</p>
-            <p className="vb-display mt-1.5 flex items-center gap-3 text-[1.45rem] font-semibold leading-snug text-white">
-              So wird eure VisionBooth perfekt
-              <Swoosh className="hidden h-6 w-20 opacity-80 sm:block" small />
-            </p>
-            <ol className="mt-5 space-y-2.5">
-              {(
-                [
-                  ["#gestalten", "image", "Design & Text", "Vorlage, Namen, Farbe"],
-                  ["#spiele", "target", "Spiele auswählen", "Missionen, Glücksrad & Co."],
-                  ["#teilen", "link", "Teilen & Loslegen", "QR-Code drucken oder Link teilen"],
-                ] as const
-              ).map(([href, icon, title, sub], i) => (
-                <li key={href}>
-                  <a href={href} className="vbx-row group flex items-center gap-4 rounded-2xl px-4 py-3.5">
-                    <span className="vbx-tile relative flex h-12 w-12 flex-none items-center justify-center rounded-2xl">
-                      <OccasionIcon id={icon} className="h-6 w-6" />
-                      <span className="vbx-badge absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold">{i + 1}</span>
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-semibold text-white">{title}</span>
-                      <span className="block text-[13px] text-white/55">{sub}</span>
-                    </span>
-                    <span className="text-xl text-white/35 transition group-hover:translate-x-0.5 group-hover:text-[color:var(--vbx-gold)]">›</span>
+        {/* VORHER: alles ist fertig – ausprobieren, freuen, QR-Code bereitlegen */}
+        {phase === "vorher" && (
+          <>
+            <section className={card}>
+              <div className="grid items-center gap-6 sm:grid-cols-[190px_1fr]">
+                <VbFramePreview className="mx-auto w-[160px] sm:w-full" template={t.id} text={frameTitle} subtext={event.frame_subtext ?? ""} accent={event.accent_color} logoUrl={event.logo_path ? url.get(event.logo_path) ?? null : null} />
+                <div className="text-center sm:text-left">
+                  <p className="vbx-eyebrow text-[11px] font-semibold uppercase tracking-[0.26em]">Alles bereit ✨</p>
+                  <h2 className="vb-display mt-1.5 text-[1.6rem] font-semibold leading-snug text-white">Eure VisionBooth ist fertig eingerichtet</h2>
+                  <p className="mt-2 text-[15px] leading-relaxed text-white/70">Design und Spiele haben wir passend zu eurem Anlass vorbereitet. Ihr müsst nichts mehr tun – außer euch zu freuen.</p>
+                  <a href={probeUrl} target="_blank" className="vb-btn mt-5 inline-flex items-center gap-2 rounded-full px-6 py-3 text-[15px] font-bold">
+                    <OccasionIcon id="camera" className="h-[18px] w-[18px]" /> Jetzt selbst ausprobieren
                   </a>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-4 text-xs text-white/45">Alles lässt sich bis zum Event jederzeit ändern – Änderungen gelten sofort.</p>
-          </nav>
+                  <p className="mt-2 text-xs text-white/45">So erleben es eure Gäste – das Probefoto wird nicht gespeichert.</p>
+                </div>
+              </div>
+            </section>
+
+            <section className={card} aria-label="Bis zum Event">
+              <p className="vbx-eyebrow text-[11px] font-semibold uppercase tracking-[0.26em]">Bis zum Event</p>
+              <h2 className="vb-display mt-1.5 text-[1.4rem] font-semibold leading-snug text-white">Nur noch eine Sache für euch</h2>
+              <ul className="mt-5 space-y-2.5">
+                <CheckRow done icon="image" title="Design" sub={`${t.name} · „${frameTitle}“`} href="#design" action="Ändern" />
+                <CheckRow done icon="target" title="Spiele" sub={activeGames.length ? activeGames.join(" · ") : "Nur Fotos, ohne Spiele"} href="#spiele" action="Ändern" />
+                <CheckRow icon="qr" title="QR-Code für eure Gäste" sub="Ausdrucken und aufstellen – oder den Link vorab per WhatsApp schicken." href={aufstellerUrl} action="Drucken" external />
+              </ul>
+            </section>
+          </>
         )}
 
-        {/* 1 · Gestalten */}
-        <section id="gestalten" className={`${card} scroll-mt-6`}>
-          <Step eyebrow="Schritt 1" icon="image" title="Design & Text" hint={`Aktuell: Vorlage „${t.name}“. Änderungen gelten sofort für alle neuen Fotos.`} />
-          <div className="mt-6">
+        {/* HEUTE: live – QR-Code griffbereit, Zähler, Galerie */}
+        {phase === "heute" && (
+          <section className={card}>
+            <p className="vbx-eyebrow text-[11px] font-semibold uppercase tracking-[0.26em]">Heute ist euer Tag 🎉</p>
+            <h2 className="vb-display mt-1.5 text-[1.6rem] font-semibold leading-snug text-white">Eure VisionBooth ist live</h2>
+            <p className="mt-2 text-[15px] leading-relaxed text-white/70">Gäste scannen den QR-Code und legen los. Alle geteilten Fotos landen sofort in eurer Galerie.</p>
+            {stats}
+            <div className="mt-6 grid items-center gap-5 sm:grid-cols-[170px_1fr]">
+              <div className="vbx-keep-light mx-auto w-40 rounded-2xl p-3" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+              <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+                {event.gallery_enabled && (
+                  <a href={galleryUrl} target="_blank" className="vb-btn inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold">
+                    <OccasionIcon id="image" className="h-[18px] w-[18px]" /> Galerie ansehen
+                  </a>
+                )}
+                {event.wall_enabled && (
+                  <a href={`/vb/${event.slug}/wall`} target="_blank" className="vbx-chip inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold">
+                    <OccasionIcon id="tv" className="h-[18px] w-[18px] text-[color:var(--vbx-gold)]" /> Foto-Wand
+                  </a>
+                )}
+                <a href={aufstellerUrl} target="_blank" className="vbx-chip inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold">
+                  <OccasionIcon id="qr" className="h-[18px] w-[18px] text-[color:var(--vbx-gold)]" /> QR-Aufsteller
+                </a>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* DANACH: die Fotos stehen im Mittelpunkt */}
+        {phase === "danach" && (
+          <section className={card}>
+            <p className="vbx-eyebrow text-[11px] font-semibold uppercase tracking-[0.26em]">{deleted ? "Abgeschlossen" : "Danke für eure Feier 💛"}</p>
+            <h2 className="vb-display mt-1.5 text-[1.6rem] font-semibold leading-snug text-white">
+              {deleted ? "Die Fotos wurden gelöscht" : (photoTotal ?? 0) === 0 ? "Eure Feier ist vorbei" : `${photoTotal} ${photoTotal === 1 ? "Foto" : "Fotos"} von ${guestCount} ${guestCount === 1 ? "Gast" : "Gästen"}`}
+            </h2>
             {deleted ? (
-              <p className="text-sm text-white/55">Dieses Event ist abgeschlossen.</p>
+              <p className="mt-2 text-sm text-white/60">Aus Datenschutzgründen wurden alle Fotos am {fmtDate(event.photos_deleted_at!)} gelöscht. Danke, dass ihr VisionBooth genutzt habt!</p>
             ) : (
+              <>
+                {stats}
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <a href={galleryUrl} target="_blank" className="vb-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-[15px] font-bold">
+                    <OccasionIcon id="image" className="h-[18px] w-[18px]" /> Alle Fotos ansehen &amp; herunterladen
+                  </a>
+                  {(greetTotal ?? 0) > 0 && (
+                    <a href={`/vb/verwalten/${params.token}/gaestebuch`} target="_blank" className="vbx-chip inline-flex items-center gap-2 rounded-full px-4 py-3 text-sm font-semibold">
+                      <OccasionIcon id="heart" className="h-[18px] w-[18px] text-[color:var(--vbx-gold)]" /> Gästebuch öffnen
+                    </a>
+                  )}
+                </div>
+                {event.gallery_enabled && (
+                  <div className="mt-5">
+                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">Galerie-Link für eure Gäste – z. B. per WhatsApp</p>
+                    <CopyField value={galleryUrl} />
+                  </div>
+                )}
+                {stillOpen && event.closes_at && <p className="mt-4 text-sm text-white/65">Eure Gäste können noch bis {fmtDate(event.closes_at)} Fotos hinzufügen.</p>}
+                <p className="mt-4 rounded-2xl border border-[rgba(220,181,106,0.25)] bg-[rgba(220,181,106,0.08)] px-4 py-3 text-sm leading-relaxed text-white/80">
+                  Aus Datenschutzgründen werden alle Fotos am <strong className="text-white">{fmtDate(vbDeleteAfter(event))}</strong> automatisch gelöscht – ladet sie bis dahin über „Alle Fotos ansehen &amp; herunterladen“ als ZIP herunter.
+                </p>
+              </>
+            )}
+          </section>
+        )}
+
+        {phase !== "vorher" && !deleted && photosCard}
+
+        {/* Anpassen – eingeklappt, damit nichts überfordert */}
+        {!deleted && phase !== "danach" && (
+          <div className="space-y-3 pt-2">
+            <p className="px-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-white/45">Anpassen – nur wenn ihr möchtet</p>
+            <Fold id="design" icon="image" title="Design & Text" sub={`Aktuell: ${t.name}`}>
               <VbCustomerDesignForm
                 action={updateVbDesign.bind(null, params.token)}
                 initial={{
@@ -233,186 +423,17 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
                   occasion: event.occasion,
                 }}
               />
-            )}
+            </Fold>
+            <Fold id="spiele" icon="target" title="Spiele" sub={activeGames.length ? `An: ${activeGames.join(" · ")}` : "Missionen, Glücksrad & Co."}>
+              {games}
+            </Fold>
+            <Fold id="teilen" icon="link" title="QR-Code & Links" sub="Aufsteller drucken, Link teilen, Foto-Wand">
+              {share}
+            </Fold>
           </div>
-          {!deleted && (
-            <a href={`/vb/${event.slug}?probe=${probeKey}`} target="_blank" className="vbx-row mt-6 flex items-center gap-4 rounded-2xl p-4">
-              <span className="vbx-tile flex h-12 w-12 flex-none items-center justify-center rounded-2xl">
-                <OccasionIcon id="camera" className="h-6 w-6" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-white">Probefoto machen</span>
-                <span className="block text-sm text-white/55">Erlebt eure VisionBooth genau so wie eure Gäste – am besten auf dem Handy. Wird nicht gespeichert.</span>
-              </span>
-              <span className="text-xl text-white/35">›</span>
-            </a>
-          )}
-        </section>
+        )}
 
-        {/* Spiele: passend zum Anlass oben, der Rest eingeklappt */}
-        {(() => {
-          const missions = (n: number) => (
-            <section key="m" className={card}>
-              <Step eyebrow={n > 0 ? "Schritt 2 · Spiele" : undefined} icon="target" title="Foto-Missionen & Bestenliste" hint="Das Highlight für eure Gäste: Foto-Aufgaben mit Punkten. Jeder sieht seine Punkte und die Bestenliste direkt auf dem Handy – und, wenn ihr möchtet, groß auf der Foto-Wand." how={GAME_HOW.missions} />
-              <div className="mt-6">
-                {deleted ? (
-                  <p className="text-sm text-white/55">Dieses Event ist abgeschlossen.</p>
-                ) : (
-                  <VbChallengesEditor action={updateVbChallenges.bind(null, params.token)} initial={parseChallenges(event.challenges)} galleryEnabled={event.gallery_enabled} />
-                )}
-              </div>
-            </section>
-          );
-          const wheel = (n: number) => (
-            <section key="w" className={card}>
-              <Step eyebrow={n > 0 ? "Schritt 2 · Spiele" : undefined} icon="wheel" title="Foto-Glücksrad" hint="Gäste drehen am Rad und bekommen eine lustige Foto-Aufgabe – spontan und ohne Punkte." how={GAME_HOW.wheel} />
-              <div className="mt-6">
-                <VbWheelEditor action={updateVbWheel.bind(null, params.token)} initial={parseWheel(event.wheel)} defaults={wheelDefaultFor(event.occasion)} />
-              </div>
-            </section>
-          );
-          const guestbook = (n: number) => (
-            <section key="g" className={card}>
-              <Step eyebrow={n > 0 ? "Schritt 2 · Spiele" : undefined} icon="heart" title="Gästebuch-Grüße" hint="Gäste schreiben zum Foto einen kurzen Gruß – am Ende habt ihr ein Gästebuch mit Fotos zum Drucken." how={GAME_HOW.guestbook} />
-              <div className="mt-6">
-                <VbGuestbookEditor action={updateVbGuestbook.bind(null, params.token)} enabled={Boolean(event.guestbook)} galleryEnabled={event.gallery_enabled} greetings={greetings} total={greetTotal ?? 0} bookUrl={`/vb/verwalten/${params.token}/gaestebuch`} />
-              </div>
-            </section>
-          );
-          const reveal = (n: number) => (
-            <section key="r" className={card}>
-              <Step eyebrow={n > 0 ? "Schritt 2 · Spiele" : undefined} icon="babyparty" title="Tippspiel / Gender Reveal" hint="Junge oder Mädchen? Gäste tippen auf dem Handy, den Stand seht ihr hier und auf der Foto-Wand – ihr löst live auf." how={GAME_HOW.reveal} />
-              <div className="mt-6">
-                <VbRevealEditor action={updateVbReveal.bind(null, params.token)} initial={parseReveal(event.reveal)} counts={tips} />
-              </div>
-            </section>
-          );
-          const leads = (n: number) => (
-            <section key="l" className={card}>
-              <Step eyebrow={n > 0 ? "Schritt 2 · Spiele" : undefined} icon="gift" title="Kontakte & Gewinnspiel" hint="Für Firmen-Events: Gäste tragen sich freiwillig ein – ihr bekommt die Kontakte als CSV." how={GAME_HOW.leads} />
-              <div className="mt-6">
-                <VbLeadsEditor action={updateVbLeads.bind(null, params.token)} initial={parseLeadConfig(event.leads)} count={leadCount} csvUrl={`/api/vb/verwalten/${params.token}/kontakte`} />
-              </div>
-            </section>
-          );
-          // oben: passt zum Anlass oder ist schon eingeschaltet
-          const items = [
-            { key: "missions", top: fit.missions || parseChallenges(event.challenges).length > 0, render: missions, done: false },
-            { key: "wheel", top: Boolean(fit.wheel) || parseWheel(event.wheel).enabled, render: wheel, done: deleted },
-            { key: "guestbook", top: Boolean(fit.guestbook) || Boolean(event.guestbook) || (greetTotal ?? 0) > 0, render: guestbook, done: false },
-            { key: "leads", top: fit.leads || parseLeadConfig(event.leads).enabled, render: leads, done: deleted },
-            { key: "reveal", top: fit.reveal || parseReveal(event.reveal).enabled, render: reveal, done: deleted },
-          ];
-          const top = items.filter((i) => i.top && !i.done);
-          const more = items.filter((i) => !i.top && !i.done);
-          return (
-            <>
-              {top.map((i, n) => <div key={i.key} id={n === 0 ? "spiele" : undefined} className="scroll-mt-6">{i.render(1)}</div>)}
-              {more.length > 0 && (
-                <details className={`group ${card}`}>
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
-                    <span className="flex items-center gap-4">
-                      <span className="vbx-tile flex h-12 w-12 flex-none items-center justify-center rounded-2xl">
-                        <OccasionIcon id="sparkle" className="h-6 w-6" />
-                      </span>
-                      <span>
-                        <span className="vb-display block text-xl font-semibold text-white">Weitere Spiele &amp; Extras</span>
-                        <span className="mt-0.5 block text-sm text-white/55">
-                          {more.map((i) => ({ missions: "Missionen", wheel: "Glücksrad", guestbook: "Gästebuch", reveal: "Tippspiel", leads: "Gewinnspiel" })[i.key]).join(" · ")}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="text-2xl text-white/40 transition group-open:rotate-45">+</span>
-                  </summary>
-                  <p className="mt-3 text-sm text-white/45">Passt nicht zu jedem Anlass, lässt sich aber jederzeit dazuschalten.</p>
-                  <div className="mt-5 space-y-5">{more.map((i) => i.render(0))}</div>
-                </details>
-              )}
-            </>
-          );
-        })()}
-
-        {/* Teilen & Loslegen (nach Gestalten und Spielen) */}
-        <section id="teilen" className={`${card} scroll-mt-6`}>
-          <Step eyebrow="Schritt 3" icon="link" title="Teilen & Loslegen" hint="Wenn Design und Spiele passen: Aufsteller ausdrucken oder den Link vorab an eure Gäste schicken." />
-          <div className="mt-6 grid gap-6 sm:grid-cols-[1fr_190px]">
-            <div className="space-y-4">
-              <div>
-                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">Gäste-Link</p>
-                <CopyField value={guestUrl} />
-              </div>
-              {event.gallery_enabled && (
-                <div>
-                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">Galerie-Link (für nach dem Event)</p>
-                  <CopyField value={`${guestUrl}/galerie`} />
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2 pt-1">
-                <a href={`/vb/verwalten/${params.token}/aufsteller`} target="_blank" className="vb-btn inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold">
-                  <OccasionIcon id="qr" className="h-[18px] w-[18px]" /> QR-Aufsteller drucken
-                </a>
-                <VbQrDownload svg={qrSvg} name={`visionbooth-${event.slug}`} />
-                {event.wall_enabled && (
-                  <a href={`/vb/${event.slug}/wall`} target="_blank" className="vbx-chip inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium">
-                    <OccasionIcon id="tv" className="h-4 w-4 text-[color:var(--vbx-gold)]" /> Foto-Wand öffnen
-                  </a>
-                )}
-              </div>
-            </div>
-            <div className="vbx-keep-light mx-auto w-44 rounded-2xl p-3 shadow-[0_18px_40px_-20px_rgba(220,181,106,0.6)]" dangerouslySetInnerHTML={{ __html: qrSvg }} />
-          </div>
-          {event.wall_enabled && (
-            <details className="group vbx-row mt-6 rounded-2xl p-4 text-sm">
-              <summary className="flex cursor-pointer list-none items-center gap-3 font-semibold text-white">
-                <OccasionIcon id="tv" className="h-5 w-5 text-[color:var(--vbx-gold)]" />
-                Foto-Wand auf dem Fernseher zeigen
-                <span className="ml-auto text-lg text-white/40 transition group-open:rotate-45">+</span>
-              </summary>
-              <p className="mt-3 leading-relaxed text-white/70">{WALL_INFO.intro}</p>
-              <div className="mt-3">
-                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/45">Link zur Foto-Wand</p>
-                <CopyField value={`${guestUrl}/wall`} />
-              </div>
-              <ol className="mt-4 space-y-2.5 text-white/70">
-                {WALL_INFO.ways.map((w, i) => (
-                  <li key={w.title} className="flex gap-3">
-                    <span className="vbx-badge flex h-5 w-5 flex-none items-center justify-center rounded-full text-[11px] font-bold">{i + 1}</span>
-                    <span>
-                      <strong className="text-white">{w.title}:</strong> {w.text}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-              <p className="mt-3 text-xs text-white/45">Neue Fotos erscheinen automatisch – niemand muss etwas bedienen. Tipp: Vorher einmal kurz testen, ob der Fernseher den Link öffnet.</p>
-            </details>
-          )}
-        </section>
-
-        {/* Fotos */}
-        <section className={card}>
-          <Step eyebrow="Während & nach dem Event" icon="camera" title="Eure Fotos" hint="Hier seht ihr alle Fotos, die Gäste für die Galerie freigegeben haben." />
-          {event.ai_enabled && event.ai_limit > 0 && (
-            <div className="mt-5 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm">
-              <OccasionIcon id="sparkle" className="h-5 w-5 flex-none text-[color:var(--vbx-gold)]" />
-              <span className="flex-1 text-white/75">KI-Bilder</span>
-              <span className="font-semibold text-white">{aiDone ?? 0} von {event.ai_limit}</span>
-            </div>
-          )}
-          {!deleted && (
-            <p className="mt-4 rounded-2xl border border-[rgba(220,181,106,0.25)] bg-[rgba(220,181,106,0.08)] px-4 py-3 text-sm leading-relaxed text-white/80">
-              Aus Datenschutzgründen werden alle Fotos am <strong className="text-white">{fmtDate(vbDeleteAfter(event))}</strong> automatisch gelöscht. Ladet sie vorher in der{" "}
-              <a href={`/vb/${event.slug}/galerie`} target="_blank" className="font-semibold text-[color:var(--vbx-gold)] underline underline-offset-2">Galerie mit „Alle herunterladen (ZIP)“</a> herunter.
-            </p>
-          )}
-          <div className="mt-5">
-            {deleted ? (
-              <p className="text-sm text-white/55">Die Fotos wurden am {fmtDate(event.photos_deleted_at!)} gelöscht.</p>
-            ) : (
-              <VbPhotoGrid eventId={event.id} photos={photos} toggle={setVbPhotoHiddenByCustomer.bind(null, params.token)} remove={deleteVbPhotoByCustomer.bind(null, params.token)} />
-            )}
-          </div>
-          <p className="mt-3 text-xs text-white/40">Ausgeblendete Fotos verschwinden von Galerie und Foto-Wand (spätestens nach einer Minute) und lassen sich wieder einblenden. Der Papierkorb löscht ein Foto endgültig.</p>
-        </section>
+        {!deleted && phase !== "danach" && <VbAppBar token={params.token} />}
 
         <p className="px-2 pt-2 text-center text-xs leading-relaxed text-white/40">
           Fragen? {LANDLORD.phone} (auch WhatsApp) · {LANDLORD.email}
@@ -421,6 +442,44 @@ export default async function VisionBoothCustomerPage(props: { params: Promise<{
         </p>
       </div>
     </main>
+  );
+}
+
+/** Eine Zeile der Checkliste „Bis zum Event“ – erledigt (Haken) oder noch zu tun (gold hervorgehoben). */
+function CheckRow({ done = false, icon, title, sub, href, action, external = false }: { done?: boolean; icon: LineIconName; title: string; sub: string; href: string; action: string; external?: boolean }) {
+  return (
+    <li>
+      <a href={href} target={external ? "_blank" : undefined} className={`vbx-row flex items-center gap-4 rounded-2xl px-4 py-3.5 ${done ? "" : "border-[color:var(--vbx-gold)]/50 bg-[rgba(220,181,106,0.07)]"}`}>
+        <span className="vbx-tile relative flex h-11 w-11 flex-none items-center justify-center rounded-2xl">
+          <OccasionIcon id={icon} className="h-5 w-5" />
+          {done && <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-[11px] font-bold text-emerald-950">✓</span>}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-white">{title}</span>
+          <span className="line-clamp-2 block text-[13px] leading-snug text-white/55">{sub}</span>
+        </span>
+        <span className={`flex-none rounded-full px-3 py-1.5 text-xs font-semibold ${done ? "vbx-chip" : "vbx-badge"}`}>{action}</span>
+      </a>
+    </li>
+  );
+}
+
+/** Eingeklappter Bereich zum Anpassen (öffnet sich auch über #id-Links). */
+function Fold({ id, icon, title, sub, children }: { id: string; icon: LineIconName; title: string; sub: string; children: React.ReactNode }) {
+  return (
+    <details id={id} className="group/fold vbx-card scroll-mt-6 px-5 py-4 sm:px-7">
+      <summary className="flex cursor-pointer list-none items-center gap-4 py-1">
+        <span className="vbx-tile flex h-11 w-11 flex-none items-center justify-center rounded-2xl">
+          <OccasionIcon id={icon} className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-white">{title}</span>
+          <span className="block truncate text-[13px] text-white/55">{sub}</span>
+        </span>
+        <span className="text-2xl text-white/40 transition group-open/fold:rotate-45">+</span>
+      </summary>
+      <div className="mt-5 pb-2">{children}</div>
+    </details>
   );
 }
 

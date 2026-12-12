@@ -13,7 +13,7 @@ import { templatesFor, VB_TEMPLATES, type VbTemplate } from "@/components/vision
 import { getOccasion, VB_OCCASIONS, type VbOccasionId } from "@/components/visionbooth/packages";
 
 /** Beispielfoto für die Vorschau (gezeichnet, keine echten Personen). */
-function samplePhoto(): HTMLCanvasElement {
+export function samplePhoto(): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = 1200;
   c.height = 1500;
@@ -51,7 +51,11 @@ interface Props {
   logoUrl: string | null;
   /** Anlass des Events – passende Designs stehen dann oben. */
   occasion?: string | null;
+  /** Kundenbereich: erst nur wenige passende Designs, der Rest hinter „Alle Designs anzeigen“. */
+  compact?: boolean;
 }
+
+const COMPACT_COUNT = 6;
 
 /** Vorlagen-Galerie mit kleinen Vorschaubildern und große Live-Vorschau des Einzelfotos. */
 export function VbDesignPicker({
@@ -62,7 +66,9 @@ export function VbDesignPicker({
   accent,
   logoUrl,
   occasion,
+  compact = false,
 }: Props) {
+  const [showAll, setShowAll] = useState(!compact);
   const bigRef = useRef<HTMLCanvasElement>(null);
   const thumbsRef = useRef<Record<string, HTMLCanvasElement | null>>({});
   const [fonts, setFonts] = useState<VbFonts | undefined>();
@@ -118,7 +124,7 @@ export function VbDesignPicker({
         fonts,
       });
     }
-  }, [shownText, shownSub, fonts, artTick]);
+  }, [shownText, shownSub, fonts, artTick, showAll]);
 
   return (
     <div ref={wrapRef} className="grid gap-5 sm:grid-cols-[1fr_200px]">
@@ -127,6 +133,13 @@ export function VbDesignPicker({
           const fit = occasion && VB_OCCASIONS.some((o) => o.id === occasion) ? templatesFor(occasion as VbOccasionId, getOccasion(occasion).template) : [];
           const fitIds = new Set(fit.map((t) => t.id));
           const rest = VB_TEMPLATES.filter((t) => !fitIds.has(t.id));
+          if (!showAll) {
+            // Kompakt: passende Designs (höchstens 6), das gewählte ist immer dabei
+            const base = (fit.length ? fit : VB_TEMPLATES).slice(0, COMPACT_COUNT);
+            const current = VB_TEMPLATES.find((t) => t.id === template);
+            const list = current && !base.some((t) => t.id === current.id) ? [current, ...base.slice(0, COMPACT_COUNT - 1)] : base;
+            return [["Passend zu eurem Anlass", "Tippt ein Design an – die Vorschau zeigt es sofort.", list]] as [string, string, VbTemplate[]][];
+          }
           const groups: [string, string, VbTemplate[]][] = [
             ["Passend zu eurem Anlass", "Unsere Empfehlungen für euer Event.", fit],
             [fit.length ? "Weitere gestaltete Designs" : "Gestaltete Designs", "Fertig gestaltet – ihr ändert Text und Textfarbe.", rest.filter((t) => t.art)],
@@ -164,6 +177,11 @@ export function VbDesignPicker({
             </div>
           </div>
         ))}
+        {compact && (
+          <button type="button" onClick={() => setShowAll((v) => !v)} className="text-sm font-semibold text-gold-700 underline underline-offset-2">
+            {showAll ? "Weniger Designs zeigen" : `Alle ${VB_TEMPLATES.length} Designs anzeigen`}
+          </button>
+        )}
       </div>
       <div className="order-first mx-auto w-full max-w-[220px] sm:order-none sm:sticky sm:top-24 sm:self-start">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-anthracite-400">
