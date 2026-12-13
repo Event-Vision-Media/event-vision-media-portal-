@@ -4,6 +4,7 @@ import { VB_TEMPLATES } from "@/components/visionbooth/templates";
 import { IconTile } from "@/components/visionbooth/site/OccasionIcon";
 import { VbLogo } from "@/components/visionbooth/VbLogo";
 import Link from "next/link";
+import { RatgeberLinks } from "@/components/visionbooth/site/RatgeberView";
 import QRCode from "qrcode";
 import { PhoneDemo } from "@/components/visionbooth/site/PhoneDemo";
 import { StoryScenes } from "@/components/visionbooth/site/StoryScenes";
@@ -324,7 +325,7 @@ export default async function VisionBoothHome() {
         </h2>
         <div className="mt-8 grid gap-6 text-[15.5px] leading-relaxed text-white/70 md:grid-cols-2">
           <p>
-            Eine digitale Fotobox funktioniert wie eine klassische Fotobox – nur ohne Gerät. Statt einer Kamera-Box, die geliefert und aufgebaut werden muss,
+            Eine digitale Fotobox – oft auch virtuelle Fotobox genannt – funktioniert wie eine klassische Fotobox, nur ohne Gerät. Statt einer Kamera-Box, die geliefert und aufgebaut werden muss,
             fotografieren eure Gäste mit dem eigenen Handy. Ein QR-Code auf dem Tisch genügt: scannen, Foto machen, fertig. Jedes Bild bekommt automatisch
             euren Rahmen mit Namen und Datum.
           </p>
@@ -392,6 +393,7 @@ export default async function VisionBoothHome() {
       <footer className="relative border-t border-white/10 px-5 py-8 text-center text-[13px] text-white/45">
         <VbLogo variant="logo" height={88} className="mx-auto mb-4 opacity-90" />
         <p>VisionBooth ist ein Angebot von Event Vision Media · {LANDLORD.phone} · {LANDLORD.email}</p>
+        <RatgeberLinks className="mt-3" />
         <p className="mt-2 space-x-4">
           <a href="/vb/impressum" className="hover:text-white">Impressum</a>
           <a href="/vb/datenschutz" className="hover:text-white">Datenschutz</a>

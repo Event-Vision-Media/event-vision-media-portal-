@@ -7,7 +7,7 @@ import { updateSession } from "@/lib/supabase/middleware";
 const VB_HOSTS = new Set(["visionbooth.de"]);
 const PORTAL = "https://portal.fotobox-essen.com";
 // Anlass-Seiten mit kurzer Adresse (visionbooth.de/hochzeit → /vb/hochzeit)
-const VB_PAGES = /^\/(hochzeit|geburtstag|firmenfeier|kindergeburtstag)\/?$/;
+const VB_PAGES = /^\/(hochzeit|geburtstag|firmenfeier|kindergeburtstag|ratgeber(?:\/[a-z0-9-]+)?)\/?$/;
 const VB_PATHS = /^\/(vb(\/|$)|api\/vb\/|_next\/|visionbooth\/|vb-sw\.js$|favicon|robots\.txt$|sitemap\.xml$)/;
 
 export async function middleware(request: NextRequest) {
@@ -17,7 +17,7 @@ export async function middleware(request: NextRequest) {
     if (pathname === "/") return NextResponse.rewrite(new URL(`/vb${search}`, request.url));
     const page = VB_PAGES.exec(pathname);
     if (page) return NextResponse.rewrite(new URL(`/vb/${page[1]}${search}`, request.url));
-    const long = /^\/vb\/(hochzeit|geburtstag|firmenfeier|kindergeburtstag)\/?$/.exec(pathname);
+    const long = /^\/vb\/(hochzeit|geburtstag|firmenfeier|kindergeburtstag|ratgeber(?:\/[a-z0-9-]+)?)\/?$/.exec(pathname);
     if (long) return NextResponse.redirect(`https://${host}/${long[1]}${search}`, 308);
     if (!VB_PATHS.test(pathname)) return NextResponse.redirect(`${PORTAL}${pathname}${search}`, 308);
     return NextResponse.next();

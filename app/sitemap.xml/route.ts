@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { RATGEBER_ORDER } from "@/components/visionbooth/site/ratgeber";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ const VB_SITEMAP: { path: string; priority: string; changefreq: string }[] = [
   { path: "/geburtstag", priority: "0.9", changefreq: "monthly" },
   { path: "/firmenfeier", priority: "0.9", changefreq: "monthly" },
   { path: "/kindergeburtstag", priority: "0.9", changefreq: "monthly" },
+  { path: "/ratgeber", priority: "0.7", changefreq: "monthly" },
+  ...RATGEBER_ORDER.map((s) => ({ path: `/ratgeber/${s}`, priority: "0.7", changefreq: "monthly" })),
 ];
 
 export async function GET() {
