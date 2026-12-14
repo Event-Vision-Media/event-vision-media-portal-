@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { bookingHasAudioGuestbook } from "@/lib/audio-guestbook";
 import { getAudioGreetingDeadline } from "@/lib/types";
-import { EXTRAS as CATALOG_EXTRAS, MIN_LEAD_DAYS, PACKAGES, bundledExtraNames, daysUntil, followupLine, freeExtraInfo, staffFor, upgradeOffers } from "@/lib/catalog";
+import { EXTRAS as CATALOG_EXTRAS, MIN_LEAD_DAYS, extraWasPrice, PACKAGES, bundledExtraNames, daysUntil, followupLine, freeExtraInfo, staffFor, upgradeOffers } from "@/lib/catalog";
 import { bookingDevices } from "@/lib/audience";
 import { checkDeviceAvailability } from "@/lib/inquiry-server";
 import { DeviceCrossSell, type CrossSellOffer } from "@/components/DeviceCrossSell";
@@ -875,7 +875,7 @@ function BookedItemsCard({
               {free ? (
                 <span className="whitespace-nowrap"><s className="mr-1.5 text-anthracite-400">{euro(free.listPrice)}</s><span className="font-medium text-emerald-700">inklusive</span></span>
               ) : (
-                <span className="whitespace-nowrap">{e.from ? "ab " : ""}{euro(e.price)}</span>
+                <span className="whitespace-nowrap">{extraWasPrice(e) != null && <s className="mr-1.5 text-anthracite-400">{euro(extraWasPrice(e)!)}</s>}{e.from ? "ab " : ""}{euro(e.price)}</span>
               )}
             </div>
           );

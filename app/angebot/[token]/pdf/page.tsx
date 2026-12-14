@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { notFound } from "next/navigation";
 import { BrandMark } from "@/components/BrandMark";
 import { PrintButton } from "@/components/PrintButton";
-import { followupLine, formatEuro, freeExtraInfo, packageFeatures } from "@/lib/catalog";
+import { extraFeatures, extraWasPrice, followupLine, formatEuro, freeExtraInfo, packageFeatures } from "@/lib/catalog";
 import { formatDateGerman } from "@/lib/format";
 import { customerAskedChange, offerByToken, offerUrl } from "@/lib/offers";
 import { greetingLine, usesSie } from "@/lib/address";
@@ -57,7 +57,8 @@ export default async function OfferPdfPage(props: { params: Promise<{ token: str
     ...(follow ? [{ name: follow.label.replace(/^\+\s*/, ""), price: formatEuro(follow.amount) }] : []),
     ...(items.extras ?? []).map((e: any) => {
       const free = freeExtraInfo(e);
-      return free ? { name: free.name, price: "inklusive", was: formatEuro(free.listPrice) } : { name: e.name, price: `${e.from ? "ab " : ""}${formatEuro(e.price)}` };
+      const was = extraWasPrice(e);
+      return free ? { name: free.name, price: "inklusive", was: formatEuro(free.listPrice) } : { name: e.name, price: `${e.from ? "ab " : ""}${formatEuro(e.price)}`, was: was ? formatEuro(was) : undefined, features: extraFeatures(e.id) };
     }),
   ];
 

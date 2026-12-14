@@ -1,6 +1,6 @@
 import "server-only";
 import { WIFI_PRICE, type WifiState } from "@/lib/wifi";
-import { followupLine, formatEuro, freeExtraInfo, packageFeatures } from "@/lib/catalog";
+import { extraFeatures, extraWasPrice, followupLine, formatEuro, freeExtraInfo, packageFeatures } from "@/lib/catalog";
 import { formatDateGerman } from "@/lib/format";
 import { logMail } from "@/lib/mail-log";
 import { greetingLine, usesSie } from "@/lib/address";
@@ -145,7 +145,10 @@ function itemsRows(b: MailBooking, opts: { features?: boolean } = {}): { html: s
     ...(follow ? [{ name: follow.label, price: formatEuro(follow.amount) }] : []),
     ...(b.inquiry_items?.extras ?? []).map((e) => {
       const free = e.id ? freeExtraInfo({ ...e, id: e.id }) : null;
-      return free ? { name: free.name, price: "inklusive", was: formatEuro(free.listPrice) } : { name: e.name, price: (e.from ? "ab " : "") + formatEuro(e.price), was: undefined as string | undefined };
+      const was = extraWasPrice(e);
+      return free
+        ? { name: free.name, price: "inklusive", was: formatEuro(free.listPrice) }
+        : { name: e.name, price: (e.from ? "ab " : "") + formatEuro(e.price), was: was ? formatEuro(was) : undefined, features: opts.features ? extraFeatures(e.id) : [] };
     }),
   ];
   const total = b.total_price != null ? (b.inquiry_items?.isFromPrice ? "ab " : "") + formatEuro(Number(b.total_price)) : "–";

@@ -456,7 +456,13 @@
         "360",
         "audio"
       ],
-      "privateOnly": true
+      "privateOnly": true,
+      "features": [
+        "Variante mit KI: 100 KI-Verwandlungen (z. B. als Comic) – bis zu 3 pro Gast",
+        "Gäste fotografieren per QR-Code mit dem eigenen Handy – ohne App",
+        "Euer Rahmen mit Namen & Datum · gemeinsame Online-Galerie",
+        "Gäste-Link 14 Tage aktiv · Fotos 90 Tage abrufbar"
+      ]
     },
     {
       "id": "visionbooth-firma",
@@ -471,7 +477,13 @@
         "360",
         "audio"
       ],
-      "businessOnly": true
+      "businessOnly": true,
+      "features": [
+        "Business-Variante mit KI: 200 KI-Bilder – bis zu 3 pro Gast",
+        "Gäste fotografieren per QR-Code mit dem eigenen Handy – ohne App",
+        "Ihr Logo im Rahmen · Online-Galerie",
+        "Gäste-Link 7 Tage aktiv · Fotos 90 Tage abrufbar"
+      ]
     },
     {
       "id": "usb",

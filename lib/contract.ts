@@ -21,6 +21,8 @@ import {
   PICKUP_OPTIONS,
   TRAVEL,
   packageFeatures,
+  extraFeatures,
+  extraWasPrice,
   includedExtraIds,
   staffFor,
   staffLabel,
@@ -315,7 +317,8 @@ export function buildContract({ booking, bookedExtraNames, laterExtras, portalFe
   if (follow) lines.push({ name: follow.label.replace(/^\+ /, ""), price: formatEuro(follow.amount) });
   for (const e of items?.extras ?? []) {
     const free = freeExtraInfo(e);
-    lines.push(free ? { name: free.name, price: `inklusive (statt ${formatEuro(free.listPrice)})` } : { name: e.name, price: (e.from ? "ab " : "") + formatEuro(e.price) });
+    const was = extraWasPrice(e);
+    lines.push(free ? { name: free.name, price: `inklusive (statt ${formatEuro(free.listPrice)})` } : { name: e.name, price: (e.from ? "ab " : "") + formatEuro(e.price) + (was ? ` (statt ${formatEuro(was)})` : ""), ...(extraFeatures(e.id).length ? { features: extraFeatures(e.id) } : {}) });
   }
   for (const e of laterExtras) lines.push({ name: `${e.name} (im Kundenportal gebucht)`, price: formatEuro(e.price) });
   for (const f of portalFees) lines.push({ name: f.name, price: formatEuro(f.price) });

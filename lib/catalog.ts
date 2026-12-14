@@ -37,6 +37,10 @@ export interface CatalogExtra {
   for: DeviceKey[];
   /** Name des passenden Eintrags in public.extras (falls vorhanden). */
   dbExtraName?: string;
+  /** Normalpreis bei Kundenpreis-Extras (z. B. VisionBooth) – wird durchgestrichen gezeigt. */
+  listPrice?: number;
+  /** Leistungen, die im Angebot unter dem Extra stehen. */
+  features?: string[];
 }
 
 /** VisionBooth als Extra in Anfrage/Angebot (Privat bzw. Firma) – wird bei der Bestätigung automatisch angelegt. */
@@ -176,7 +180,20 @@ export const EXTRAS: CatalogExtra[] = catalogData.extras.map((e) => ({
   privateOnly: "privateOnly" in e ? Boolean(e.privateOnly) : undefined,
   for: e.for as DeviceKey[],
   dbExtraName: "dbExtraName" in e ? e.dbExtraName : undefined,
+  listPrice: "listPrice" in e ? Number(e.listPrice) : undefined,
+  features: "features" in e ? (e.features as string[]) : undefined,
 }));
+
+/** Normalpreis zum Durchstreichen, wenn ein Extra zum Kundenpreis gebucht ist (z. B. VisionBooth 59 € statt 129 €). */
+export function extraWasPrice(e: { id?: string; price: number }): number | null {
+  const list = EXTRAS.find((x) => x.id === e.id)?.listPrice;
+  return list && e.price > 0 && list > e.price ? list : null;
+}
+
+/** Leistungen eines Extras fürs Angebot (z. B. welche VisionBooth-Variante). */
+export function extraFeatures(id: string | undefined): string[] {
+  return EXTRAS.find((x) => x.id === id)?.features ?? [];
+}
 
 /** Jeder weitere Veranstaltungstag ist so viel günstiger (nur Pakete, nur Business). */
 export const FOLLOWUP_DISCOUNT: number = catalogData.followupDiscount;

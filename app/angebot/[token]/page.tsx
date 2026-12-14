@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { Footer } from "@/components/Footer";
 import { OfferResponse } from "@/components/OfferResponse";
-import { followupLine, formatEuro, freeExtraInfo, packageFeatures } from "@/lib/catalog";
+import { extraFeatures, extraWasPrice, followupLine, formatEuro, freeExtraInfo, packageFeatures } from "@/lib/catalog";
 import { formatDateGerman } from "@/lib/format";
 import { customerAskedChange, offerByToken, offerIsOpen } from "@/lib/offers";
 import { usesSie } from "@/lib/address";
@@ -94,7 +94,19 @@ export default async function OfferPage(props: { params: Promise<{ token: string
             return free ? (
               <Line key={e.id} name={free.name} price="inklusive" was={formatEuro(free.listPrice)} />
             ) : (
-              <Line key={e.id} name={e.name} price={`${e.from ? "ab " : ""}${formatEuro(e.price)}`} highlight={String(e.id).startsWith("angebot")} />
+              <div key={e.id}>
+                <Line name={e.name} price={`${e.from ? "ab " : ""}${formatEuro(e.price)}`} highlight={String(e.id).startsWith("angebot")} was={extraWasPrice(e) ? formatEuro(extraWasPrice(e)!) : undefined} />
+                {extraFeatures(e.id).length > 0 && (
+                  <ul className="mb-2 grid gap-x-4 gap-y-1 pl-1 text-[13px] text-anthracite-500 sm:grid-cols-2">
+                    {extraFeatures(e.id).map((f) => (
+                      <li key={f} className="flex gap-1.5">
+                        <span className="text-gold-600">✓</span>
+                        <span>{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             );
           })}
           <div className="mt-3 flex items-baseline justify-between border-t border-anthracite-100 pt-3">
