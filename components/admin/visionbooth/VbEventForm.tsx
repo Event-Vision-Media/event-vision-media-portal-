@@ -89,6 +89,7 @@ export function VbEventForm({ event: e, styles }: { event: EventValues; styles: 
             <option value="business">Business</option>
             <option value="addon">Zusatz zur Buchung (wird berechnet)</option>
             <option value="addon-gratis">Zusatz zur Buchung (geschenkt)</option>
+            <option value="addon-buchung">Zusatz zur Buchung (im Buchungspreis enthalten)</option>
           </select>
         </div>
         <div />

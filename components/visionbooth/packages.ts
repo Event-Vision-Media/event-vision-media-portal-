@@ -119,6 +119,8 @@ export const addonPlanFor = (firma: boolean): VbPlanId => (firma ? "addon-firma"
 /** Regulärer Online-Preis, gegen den der Zusatz-Preis verglichen wird („statt …“). */
 export const addonListPrice = (plan: VbPlanId): number => (plan === "addon-privat" ? 79 : plan === "addon-privat-ki" ? 129 : plan === "addon-firma" ? 299 : 0);
 
-/** vb_events.package: Zusatz wird über die Buchung berechnet („addon“) oder ist geschenkt („addon-gratis“). */
+/** vb_events.package: Zusatz wird über die Buchung berechnet („addon“), ist geschenkt („addon-gratis“) oder steckt als Extra im Buchungspreis („addon-buchung“). */
 export const ADDON_CHARGED = "addon";
 export const ADDON_FREE = "addon-gratis";
+/** Als Extra in der Anfrage/im Angebot gebucht – der Preis steckt schon in den Buchungspositionen. */
+export const ADDON_IN_BOOKING = "addon-buchung";

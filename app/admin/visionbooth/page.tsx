@@ -9,7 +9,7 @@ import { vbClosedReason, type VbEvent } from "@/lib/visionbooth";
 
 export const dynamic = "force-dynamic";
 
-const PACKAGE_LABELS: Record<string, string> = { privat: "Privat", business: "Business", addon: "Add-on zur Buchung" };
+const PACKAGE_LABELS: Record<string, string> = { privat: "Privat", business: "Business", addon: "Add-on zur Buchung", "addon-gratis": "Add-on (geschenkt)", "addon-buchung": "Add-on (im Buchungspreis)" };
 
 export default async function AdminVisionBoothPage() {
   const supabase = createAdminClient();

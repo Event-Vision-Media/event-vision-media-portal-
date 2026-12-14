@@ -2,7 +2,9 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { VB_DEMO_SLUG, vbBaseUrl, vbManageUrl } from "@/lib/visionbooth";
-import { daysUntil } from "@/lib/catalog";
+import { daysUntil, vbExtraIn } from "@/lib/catalog";
+import { ADDON_FREE, ADDON_IN_BOOKING } from "@/components/visionbooth/packages";
+import { ensureVbFromBooking } from "@/lib/vb-booking";
 import type { Booking } from "@/lib/types";
 
 /**
@@ -22,9 +24,14 @@ export interface VbAddonState {
 
 /** Hat die Buchung schon eine VisionBooth – und darf der Zusatz angeboten werden? */
 export async function vbAddonState(b: Booking): Promise<VbAddonState> {
-  const { data } = await createAdminClient().from("vb_events").select("*").eq("booking_id", b.id).maybeSingle();
-  if (data) return { existing: { manageUrl: vbManageUrl(data.manage_token), plan: data.plan, free: data.package === "addon-gratis", price: data.addon_price != null ? Number(data.addon_price) : null }, offer: false };
-  return { existing: null, offer: vbUpsellLive() && b.lifecycle === "bestaetigt" && daysUntil(b.event_date) >= 2 };
+  const load = () => createAdminClient().from("vb_events").select("*").eq("booking_id", b.id).maybeSingle();
+  let { data } = await load();
+  // Als Extra gebucht, aber (noch) nicht angelegt – z. B. Bestätigung vor dem Update: jetzt nachholen
+  const inBooking = Boolean(vbExtraIn(b.inquiry_items));
+  if (!data && inBooking && b.lifecycle === "bestaetigt" && (await ensureVbFromBooking(b.id, { quiet: true })) === "angelegt") ({ data } = await load());
+  // free = nicht extra in „Eure Buchung“ aufführen (geschenkt oder steckt schon in den Buchungspositionen)
+  if (data) return { existing: { manageUrl: vbManageUrl(data.manage_token), plan: data.plan, free: data.package === ADDON_FREE || data.package === ADDON_IN_BOOKING, price: data.addon_price != null ? Number(data.addon_price) : null }, offer: false };
+  return { existing: null, offer: !inBooking && vbUpsellLive() && b.lifecycle === "bestaetigt" && daysUntil(b.event_date) >= 2 };
 }
 
 /* ---- „Am eigenen Handy ausprobieren“ (Kundenportal) ----

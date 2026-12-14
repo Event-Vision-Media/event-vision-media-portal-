@@ -1,5 +1,6 @@
 "use server";
 
+import { vbExtraIn } from "@/lib/catalog";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -12,7 +13,7 @@ import { parseChallenges } from "@/components/visionbooth/challenges";
 import { leadConfigFromForm } from "@/lib/visionbooth-leads";
 import { revealFromForm } from "@/lib/visionbooth-reveal";
 import { issueVbInvoice, vbInvoiceDraftTest } from "@/lib/visionbooth-invoice";
-import { ADDON_CHARGED, ADDON_FREE, addonPlanFor, getOccasion, getPlan, guessOccasion } from "@/components/visionbooth/packages";
+import { ADDON_CHARGED, ADDON_FREE, ADDON_IN_BOOKING, addonPlanFor, getOccasion, getPlan, guessOccasion } from "@/components/visionbooth/packages";
 import { logActivity } from "@/lib/activity-log";
 import { berlinIso, provisionVbEvent } from "@/lib/visionbooth-provision";
 import type { AdminActionResult } from "@/app/actions/admin";
@@ -52,7 +53,7 @@ export async function createVbForBooking(bookingId: string, _prev: AdminActionRe
   if (!(await isAdminAuthenticated())) return { error: "Nicht angemeldet." };
   const { data: b } = await createAdminClient()
     .from("bookings")
-    .select("id, couple_names, customer_name, company, email, event_date, occasion, customer_type, event_days")
+    .select("id, couple_names, customer_name, company, email, event_date, occasion, customer_type, event_days, inquiry_items")
     .eq("id", bookingId)
     .maybeSingle();
   if (!b) return { error: "Buchung nicht gefunden." };
@@ -73,9 +74,25 @@ export async function createVbForBooking(bookingId: string, _prev: AdminActionRe
   // Zusatz zur Buchung: mit Preis über Restbetrag/Nachzahlung abrechnen oder verschenken
   const plan = getPlan(str(formData, "plan", 20) || addonPlanFor(firma));
   if (plan.kind === "addon") {
+    // Steckt die VisionBooth schon als Extra in der Buchung, ist sie bezahlt – nicht noch einmal berechnen
+    const inBooking = vbExtraIn(b.inquiry_items);
     const free = formData.get("price_mode") === "gratis";
-    await createAdminClient().from("vb_events").update({ package: free ? ADDON_FREE : ADDON_CHARGED }).eq("id", res.id);
-    await logActivity(bookingId, "vb_zusatz", free ? `📱 VisionBooth (${plan.label}) geschenkt – von dir angelegt` : `📱 VisionBooth (${plan.label}, ${plan.price} €) zur Buchung hinzugefügt – von dir angelegt, wird mit dem Restbetrag abgerechnet`);
+    const pkg = inBooking ? ADDON_IN_BOOKING : free ? ADDON_FREE : ADDON_CHARGED;
+    const { error: pkgErr } = await createAdminClient().from("vb_events").update({ package: pkg, ...(inBooking ? { addon_price: inBooking.price } : {}) }).eq("id", res.id);
+    if (pkgErr && pkg !== ADDON_CHARGED) {
+      // Sonst stünde sie mit Preis im Vertrag
+      await createAdminClient().from("vb_events").delete().eq("id", res.id);
+      return { error: "Konnte nicht angelegt werden (Datenbank-Update fehlt?). Bitte kurz Bescheid geben." };
+    }
+    await logActivity(
+      bookingId,
+      "vb_zusatz",
+      inBooking
+        ? `📱 VisionBooth (${plan.label}) angelegt – von dir, Preis (${inBooking.price} €) steckt schon in der Buchung`
+        : free
+        ? `📱 VisionBooth (${plan.label}) geschenkt – von dir angelegt`
+        : `📱 VisionBooth (${plan.label}, ${plan.price} €) zur Buchung hinzugefügt – von dir angelegt, wird mit dem Restbetrag abgerechnet`
+    );
   }
   revalidatePath(`/admin/bookings/${bookingId}`);
   paths(res.id);
@@ -97,7 +114,7 @@ export async function updateVbEvent(_prev: AdminActionResult, formData: FormData
   const patch: Record<string, unknown> = {
     title,
     event_date: str(formData, "event_date", 10) || null,
-    package: ["privat", "business", "addon", "addon-gratis"].includes(str(formData, "package")) ? str(formData, "package") : "privat",
+    package: ["privat", "business", "addon", "addon-gratis", "addon-buchung"].includes(str(formData, "package")) ? str(formData, "package") : "privat",
     status: ["entwurf", "aktiv", "beendet"].includes(str(formData, "status")) ? str(formData, "status") : "aktiv",
     contact_name: str(formData, "contact_name", 120) || null,
     contact_email: str(formData, "contact_email", 200).toLowerCase() || null,

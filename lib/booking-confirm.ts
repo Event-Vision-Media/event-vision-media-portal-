@@ -5,6 +5,7 @@ import { logActivity } from "@/lib/activity-log";
 import { checkDeviceAvailability } from "@/lib/inquiry-server";
 import { confirmationMail, portalInviteMail, sendEmail, type MailBooking } from "@/lib/email";
 import type { DeviceKey } from "@/lib/catalog";
+import { ensureVbFromBooking } from "@/lib/vb-booking";
 
 // Bestätigung einer Website-Anfrage – gemeinsam für den Admin-Knopf „Bestätigen“
 // und das angenommene Angebot (automatische Bestätigung). Prüft keine Anmeldung:
@@ -77,6 +78,8 @@ export async function confirmBooking(
   const how = opts.via === "angebot" ? "Angebot angenommen – automatisch bestätigt" : "Buchung bestätigt";
   await logActivity(bookingId, "anfrage_bestaetigt", `${how}${mailSent ? ` – 📧 ${b.contract_on_file ? "Portal-Zugang (Vertrag liegt vor)" : "Auftragsbestätigung mit Portal-Zugang"} an ${b.email}` : " (keine E-Mail verschickt)"}`);
   if (mailId) await logActivity(bookingId, "mail_bestaetigung", mailId);
+  // VisionBooth als Extra gebucht? Dann jetzt anlegen (erscheint im Kundenportal)
+  await ensureVbFromBooking(bookingId).catch((e) => console.error("VisionBooth nach Bestätigung:", e));
 
   revalidatePath("/admin/anfragen");
   revalidatePath("/admin/dashboard");

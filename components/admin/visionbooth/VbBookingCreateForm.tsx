@@ -16,7 +16,7 @@ function Submit() {
   );
 }
 
-export function VbBookingCreateForm({ bookingId, plan: p0, occasion: o0, hasEmail }: { bookingId: string; plan: VbPlanId; occasion: VbOccasionId; hasEmail: boolean }) {
+export function VbBookingCreateForm({ bookingId, plan: p0, occasion: o0, hasEmail, includedPrice = null }: { bookingId: string; plan: VbPlanId; occasion: VbOccasionId; hasEmail: boolean; includedPrice?: number | null }) {
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState(p0);
   const [occasion, setOccasion] = useState(o0);
@@ -25,7 +25,11 @@ export function VbBookingCreateForm({ bookingId, plan: p0, occasion: o0, hasEmai
   if (!open) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-anthracite-500">Noch keine digitale Fotobox zu dieser Buchung.</p>
+        <p className="text-sm text-anthracite-500">
+          {includedPrice != null
+            ? `Als Extra gebucht (${includedPrice} €) – wird bei der Bestätigung automatisch angelegt.`
+            : "Noch keine digitale Fotobox zu dieser Buchung."}
+        </p>
         <button type="button" onClick={() => setOpen(true)} className="rounded-full border border-anthracite-200 px-4 py-2 text-sm font-medium text-anthracite-800 hover:border-gold-400">
           + VisionBooth hinzufügen
         </button>
@@ -37,7 +41,9 @@ export function VbBookingCreateForm({ bookingId, plan: p0, occasion: o0, hasEmai
       <VbPlanOccasionFields plan={plan} occasion={occasion} onPlan={setPlan} onOccasion={setOccasion} />
       <VbSetupPreview plan={plan} occasion={occasion} />
       <p className="text-xs text-anthracite-500">Name, Datum, Kunde und E-Mail werden aus der Buchung übernommen.</p>
-      {getPlan(plan).kind === "addon" && (
+      {includedPrice != null ? (
+        <p className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-sm text-emerald-800">Bezahlt über die Buchung ({includedPrice} € als Extra) – wird nicht noch einmal berechnet.</p>
+      ) : getPlan(plan).kind === "addon" && (
         <fieldset className="space-y-1.5 rounded-xl border border-anthracite-100 p-3 text-sm">
           <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-anthracite-400">Abrechnung</legend>
           <label className="flex items-center gap-2 text-anthracite-700">

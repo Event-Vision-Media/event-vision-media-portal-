@@ -39,6 +39,15 @@ export interface CatalogExtra {
   dbExtraName?: string;
 }
 
+/** VisionBooth als Extra in Anfrage/Angebot (Privat bzw. Firma) – wird bei der Bestätigung automatisch angelegt. */
+export const VB_EXTRA_IDS = ["visionbooth", "visionbooth-firma"] as const;
+
+/** Steckt die VisionBooth als Extra in den Buchungspositionen? Dann mit Preis, sonst null. */
+export function vbExtraIn(items: { extras?: { id: string; price: number }[] } | null | undefined): { id: string; price: number } | null {
+  const e = (items?.extras ?? []).find((x) => (VB_EXTRA_IDS as readonly string[]).includes(x.id));
+  return e ? { id: e.id, price: Number(e.price) || 0 } : null;
+}
+
 export const PRODUCT_LABELS: Record<DeviceKey, string> = {
   spiegel: "Fotospiegel",
   fotobox: "Fotobox",

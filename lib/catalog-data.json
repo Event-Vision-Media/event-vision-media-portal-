@@ -444,6 +444,36 @@
       "dbExtraName": "Foto-Spiel"
     },
     {
+      "id": "visionbooth",
+      "name": "VisionBooth – digitale Fotobox fürs Handy",
+      "desc": "Zusätzlich fotografieren eure Gäste per QR-Code mit dem eigenen Handy – mit eurem Rahmen, gemeinsamer Online-Galerie und 100 KI-Verwandlungen. Nur zusammen mit einer Buchung – sonst 129 €.",
+      "price": 59,
+      "listPrice": 129,
+      "from": false,
+      "for": [
+        "spiegel",
+        "fotobox",
+        "360",
+        "audio"
+      ],
+      "privateOnly": true
+    },
+    {
+      "id": "visionbooth-firma",
+      "name": "VisionBooth – digitale Fotobox fürs Handy",
+      "desc": "Zusätzlich fotografieren Ihre Gäste per QR-Code mit dem eigenen Handy – mit Ihrem Logo im Rahmen, Online-Galerie und 200 KI-Bildern. Nur zusammen mit einer Buchung – sonst 299 €.",
+      "price": 149,
+      "listPrice": 299,
+      "from": false,
+      "for": [
+        "spiegel",
+        "fotobox",
+        "360",
+        "audio"
+      ],
+      "businessOnly": true
+    },
+    {
       "id": "usb",
       "name": "Personalisierter USB-Stick in Holzbox",
       "desc": "Alle Fotos auf USB-Stick in gravierter Holzbox – mit Namen & Datum.",

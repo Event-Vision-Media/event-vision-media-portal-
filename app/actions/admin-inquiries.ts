@@ -1,5 +1,6 @@
 "use server";
 
+import { ensureVbFromBooking } from "@/lib/vb-booking";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdminAuthenticated } from "@/lib/require-admin";
@@ -178,6 +179,7 @@ export async function createAdminPackageBooking(raw: AdminPackageBookingInput): 
         lifecycle = "bestaetigt";
       }
       await createAdminClient().from("bookings").update(patch).eq("id", r.bookingId);
+      if (raw.confirmSilently) await ensureVbFromBooking(r.bookingId).catch((e) => console.error("VisionBooth nach Bestätigung:", e));
       await logActivity(
         r.bookingId,
         raw.contractOnFile || raw.confirmSilently ? "bestandsbuchung" : "zahlart_vereinbart",

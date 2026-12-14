@@ -875,7 +875,7 @@ function BookedItemsCard({
               {free ? (
                 <span className="whitespace-nowrap"><s className="mr-1.5 text-anthracite-400">{euro(free.listPrice)}</s><span className="font-medium text-emerald-700">inklusive</span></span>
               ) : (
-                <span>{e.from ? "ab " : ""}{euro(e.price)}</span>
+                <span className="whitespace-nowrap">{e.from ? "ab " : ""}{euro(e.price)}</span>
               )}
             </div>
           );
@@ -883,7 +883,7 @@ function BookedItemsCard({
         {laterExtras.map((e) => (
           <div key={e.name} className="flex justify-between gap-4 text-emerald-700">
             <span>+ {e.name} <span className="text-xs text-emerald-600/80">(nachgebucht)</span></span>
-            <span>{euro(e.price)}</span>
+            <span className="whitespace-nowrap">{euro(e.price)}</span>
           </div>
         ))}
         {booking.total_price != null && (

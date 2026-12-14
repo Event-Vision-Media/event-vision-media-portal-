@@ -1,5 +1,7 @@
 "use server";
 
+import { ensureVbFromBooking } from "@/lib/vb-booking";
+import { vbExtraIn } from "@/lib/catalog";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAdminAuthenticated } from "@/lib/require-admin";
@@ -163,6 +165,12 @@ export async function updateExtras(bookingId: string, extraIds: string[]): Promi
     "extras_geaendert",
     [added.length ? `Extras hinzugefügt: ${added.join(", ")}` : "", removed.length ? `entfernt: ${removed.join(", ")}` : "", `neuer Gesamtpreis ${formatEuro(result.total)}`].filter(Boolean).join(" · ")
   );
+  // VisionBooth dazu (bestätigte Buchung): gleich anlegen · wieder raus: Event bleibt, nur Hinweis
+  if (b.lifecycle === "bestaetigt" && vbExtraIn(result)) await ensureVbFromBooking(bookingId).catch((e) => console.error("VisionBooth nach Extras:", e));
+  if (vbExtraIn(items) && !vbExtraIn(result)) {
+    const { data: vb } = await supabase.from("vb_events").select("id").eq("booking_id", bookingId).maybeSingle();
+    if (vb) await logActivity(bookingId, "vb_zusatz", "⚠️ VisionBooth aus den Extras entfernt – das VisionBooth-Event besteht noch. Bei Bedarf unter VisionBooth löschen.");
+  }
   revalidatePath(`/admin/bookings/${bookingId}`);
   revalidatePath("/admin/anfragen");
   revalidatePath("/admin/kalender");

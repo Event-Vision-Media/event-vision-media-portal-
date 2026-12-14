@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { vbClosedReason, vbGuestUrl, vbManageUrl, type VbEvent } from "@/lib/visionbooth";
 import { getPlan, guessOccasion, addonPlanFor } from "@/components/visionbooth/packages";
 import { Card } from "@/components/ui/Card";
+import { vbExtraIn } from "@/lib/catalog";
 import { CopyField } from "@/components/admin/CopyField";
 import { VbSendManageLink } from "@/components/admin/visionbooth/VbSendManageLink";
 import { VbBookingCreateForm } from "@/components/admin/visionbooth/VbBookingCreateForm";
@@ -11,7 +12,7 @@ import { VbBookingCreateForm } from "@/components/admin/visionbooth/VbBookingCre
 export async function VbBookingCard({
   booking,
 }: {
-  booking: { id: string; occasion: string | null; customer_type: string | null; company: string | null; email: string | null };
+  booking: { id: string; occasion: string | null; customer_type: string | null; company: string | null; email: string | null; inquiry_items?: any };
 }) {
   const { data } = await createAdminClient().from("vb_events").select("*").eq("booking_id", booking.id).maybeSingle();
   const e = data as (VbEvent & { plan: string | null }) | null;
@@ -43,7 +44,7 @@ export async function VbBookingCard({
           <VbSendManageLink eventId={e.id} email={e.contact_email} />
         </div>
       ) : (
-        <VbBookingCreateForm bookingId={booking.id} plan={addonPlanFor(firma)} occasion={guessOccasion(booking.occasion, firma)} hasEmail={Boolean(booking.email)} />
+        <VbBookingCreateForm bookingId={booking.id} plan={addonPlanFor(firma)} occasion={guessOccasion(booking.occasion, firma)} hasEmail={Boolean(booking.email)} includedPrice={vbExtraIn(booking.inquiry_items)?.price ?? null} />
       )}
     </Card>
   );
