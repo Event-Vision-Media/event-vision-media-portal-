@@ -48,7 +48,8 @@ import { LogisticsForm } from "@/components/admin/LogisticsForm";
 import { StaffHoursForm } from "@/components/admin/StaffHoursForm";
 import { PriceAdjustForm } from "@/components/admin/PriceAdjustForm";
 import { ExtrasEditForm } from "@/components/admin/ExtrasEditForm";
-import { EXTRAS, includedExtraIds, staffFor } from "@/lib/catalog";
+import { EXTRAS, includedExtraIds, staffFor, hasBrandingBooked } from "@/lib/catalog";
+import { isBusiness } from "@/lib/address";
 import { CustomerReachCard } from "@/components/admin/CustomerReachCard";
 import { PersonalMailCard } from "@/components/admin/PersonalMailCard";
 import { MailHistoryCard } from "@/components/admin/MailHistoryCard";
@@ -179,7 +180,6 @@ export default async function AdminBookingDetailPage(props: {
     addedByAdmin: be.added_by_admin,
     isPersonalizedScreen: be.extras?.category === "Startbildschirm",
   }));
-  const isPersonalizedBooked = extraItems.some((e) => e.isPersonalizedScreen);
   const newExtrasTotal = extraItems
     .filter((e) => !e.addedByAdmin)
     .reduce((sum, e) => sum + e.price, 0);
@@ -201,6 +201,11 @@ export default async function AdminBookingDetailPage(props: {
   const layoutApprovedCount = latestLayoutProofs.filter((p) => p.status === "freigegeben").length;
 
   const request = (requestData as PersonalizedScreenRequest | null) ?? null;
+  // Wie im Kundenportal: Firmen mit "Corporate Branding" haben den Logo-Startbildschirm inklusive
+  const isPersonalizedBooked =
+    extraItems.some((e) => e.isPersonalizedScreen) ||
+    (isBusiness(booking) && hasBrandingBooked(booking.inquiry_items)) ||
+    Boolean(request);
   const screenProofs = (screenProofsData ?? []) as PersonalizedScreenProof[];
   const latestScreenProof = screenProofs[0] ?? null;
   const screenProofApproved = latestScreenProof?.status === "freigegeben";
