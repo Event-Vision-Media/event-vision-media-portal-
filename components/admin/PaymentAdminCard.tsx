@@ -2,6 +2,7 @@ import { Card } from "@/components/ui/Card";
 import { PaymentControls } from "@/components/admin/PaymentControls";
 import { FullPaymentButton } from "@/components/admin/FullPaymentButton";
 import { InvoiceAdminSection } from "@/components/admin/InvoiceAdminSection";
+import { LexwareDepositInvoice, type DepositInvoicePreviewProps } from "@/components/admin/LexwareDepositInvoice";
 import { invoiceTitle, type BookingInvoice } from "@/lib/invoices";
 import { formatCurrencyEUR, formatDateGerman } from "@/lib/format";
 import type { PaymentSummary } from "@/lib/payments";
@@ -14,17 +15,23 @@ export function PaymentAdminCard({
   invoices,
   hasEmail,
   email = null,
+  depositInvoice = null,
+  lexwareKeySet = false,
 }: {
   bookingId: string;
   p: PaymentSummary;
   invoices: BookingInvoice[];
   hasEmail: boolean;
   email?: string | null;
+  /** Vorschlag Anzahlungsrechnung (nur solange Anzahlung offen und noch keine Rechnung da ist) */
+  depositInvoice?: DepositInvoicePreviewProps | null;
+  lexwareKeySet?: boolean;
 }) {
   const from = p.isFromPrice ? "ab " : "";
   // Vorschlag fürs Upload-Formular: zuerst die Anzahlung, danach der Rest (bzw. alles ohne Anzahlung)
   const hasKind = (k: string) => invoices.some((i) => i.kind === k);
   const defaultKind = p.deposit === 0 ? "gesamt" : p.deposit && !hasKind("anzahlung") ? "anzahlung" : "rest";
+  const showLexware = Boolean(depositInvoice) && !hasKind("anzahlung") && !hasKind("gesamt");
   const defaultAmount = defaultKind === "anzahlung" ? p.deposit : p.rest;
   return (
     <Card>
@@ -59,9 +66,12 @@ export function PaymentAdminCard({
       )}
       <FullPaymentButton bookingId={bookingId} allPaid={p.depositPaid && p.restPaid} email={email} />
       <p className="mt-3 text-xs text-anthracite-400">
-        Rechnungen erstellst du wie gewohnt in Lexware Office (Verwendungszweck: Buchungsnummer) und lädst das PDF hier hoch – der Kunde bekommt es
-        per E-Mail und findet es im Portal. Eingänge hakst du oben ab; offene Anzahlungen werden nach 7 Tagen automatisch freundlich erinnert.
+        {showLexware
+          ? "Die Anzahlungsrechnung kannst du direkt hier über Lexware erstellen. Andere Rechnungen schreibst du wie gewohnt in Lexware Office und lädst das PDF unten hoch"
+          : "Rechnungen erstellst du wie gewohnt in Lexware Office (Verwendungszweck: Buchungsnummer) und lädst das PDF hier hoch"}{" "}
+        – der Kunde bekommt sie per E-Mail und findet sie im Portal. Eingänge hakst du oben ab; offene Anzahlungen werden nach 7 Tagen automatisch freundlich erinnert.
       </p>
+      {showLexware && depositInvoice && <LexwareDepositInvoice bookingId={bookingId} preview={depositInvoice} hasEmail={hasEmail} keySet={lexwareKeySet} />}
       <InvoiceAdminSection
         bookingId={bookingId}
         invoices={invoices.map((i) => ({ id: i.id, title: invoiceTitle(i), amount: i.amount, emailed_at: i.emailed_at, created_at: i.created_at }))}

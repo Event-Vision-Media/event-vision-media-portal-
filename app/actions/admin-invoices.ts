@@ -10,6 +10,8 @@ import { getPaymentSummary } from "@/lib/payments";
 import { formatDateGerman } from "@/lib/format";
 import { shortNoticeInvoiceDue } from "@/lib/contract";
 import { INVOICE_BUCKET, INVOICE_MAX_BYTES, invoiceTitle, type InvoiceKind } from "@/lib/invoices";
+import { createLexwareDraft, createLexwareInvoice, lexwareKeySet } from "@/lib/lexware";
+import { bookingTaxMode, DEPOSIT_PAY_DAYS, depositInvoicePreview } from "@/lib/booking-invoice";
 import type { AdminActionResult } from "@/app/actions/admin";
 import type { Booking } from "@/lib/types";
 
@@ -73,12 +75,29 @@ export async function uploadInvoice(bookingId: string, _prev: AdminActionResult,
   const { data: booking } = await supabase.from("bookings").select("*").eq("id", bookingId).maybeSingle();
   if (!booking) return { error: "Buchung nicht gefunden." };
 
+  const fileName = file.name.toLowerCase().endsWith(".pdf") ? file.name : `${file.name}.pdf`;
+  const r = await storeInvoice(booking as Booking, { kind, number, amount, bytes, fileName, send, note, dueDate, noReminders });
+  if (r.error) return { error: r.error };
+  await logActivity(bookingId, "rechnung", `${r.title} hochgeladen${send && !r.mailNote ? " und per E-Mail verschickt" : ""}${r.mailNote}.`);
+  revalidate(bookingId);
+  return r.mailNote ? { error: `Gespeichert${r.mailNote}.` } : { success: true };
+}
+
+/** PDF ablegen, Eintrag anlegen, Erinnerungen anpassen und auf Wunsch per E-Mail schicken. */
+async function storeInvoice(
+  b: Booking,
+  o: { kind: InvoiceKind; number: string | null; amount: number | null; bytes: Buffer; fileName: string; send: boolean; note: string | null; dueDate: string | null; noReminders: boolean }
+): Promise<{ error?: string; title: string; mailNote: string }> {
+  const supabase = createAdminClient();
+  const bookingId = b.id;
+  const { kind, number, amount, bytes, fileName, send, note, dueDate, noReminders } = o;
+  const title = invoiceTitle({ kind, invoice_number: number });
+
   await ensureBucket();
   const path = `${bookingId}/${randomUUID()}.pdf`;
   const { error: upErr } = await supabase.storage.from(INVOICE_BUCKET).upload(path, bytes, { contentType: "application/pdf" });
-  if (upErr) return { error: "Upload fehlgeschlagen. Bitte erneut versuchen." };
+  if (upErr) return { error: "Upload fehlgeschlagen. Bitte erneut versuchen.", title, mailNote: "" };
 
-  const fileName = file.name.toLowerCase().endsWith(".pdf") ? file.name : `${file.name}.pdf`;
   const { data: row, error: insErr } = await supabase
     .from("booking_invoices")
     .insert({ booking_id: bookingId, kind, invoice_number: number, amount, file_path: path, file_name: fileName })
@@ -86,7 +105,7 @@ export async function uploadInvoice(bookingId: string, _prev: AdminActionResult,
     .single();
   if (insErr || !row) {
     await supabase.storage.from(INVOICE_BUCKET).remove([path]);
-    return { error: "Die Rechnung konnte nicht gespeichert werden." };
+    return { error: "Die Rechnung konnte nicht gespeichert werden.", title, mailNote: "" };
   }
 
   // Erinnerungen abstellen (die Spalten markieren „erledigt“, die Journey überspringt die Buchung dann):
@@ -99,10 +118,8 @@ export async function uploadInvoice(bookingId: string, _prev: AdminActionResult,
     await supabase.from("bookings").update({ rest_reminder_sent_at: now }).eq("id", bookingId).is("rest_reminder_sent_at", null);
   }
 
-  const title = invoiceTitle({ kind, invoice_number: number });
   let mailNote = "";
   if (send) {
-    const b = booking as Booking;
     if (!b.email) {
       mailNote = " – keine E-Mail-Adresse hinterlegt, nur im Portal abgelegt";
     } else {
@@ -124,10 +141,84 @@ export async function uploadInvoice(bookingId: string, _prev: AdminActionResult,
       else mailNote = " – E-Mail konnte nicht verschickt werden, liegt aber im Portal";
     }
   }
+  return { title, mailNote };
+}
 
-  await logActivity(bookingId, "rechnung", `${title} hochgeladen${send && !mailNote ? " und per E-Mail verschickt" : ""}${mailNote}.`);
+/**
+ * Anzahlungsrechnung über Lexware: „entwurf“ = Probe ohne Rechnungsnummer (in Lexware löschbar),
+ * „echt“ = festgeschrieben (nicht mehr löschbar), PDF ablegen und auf Wunsch per E-Mail schicken.
+ */
+export async function createLexwareDepositInvoice(bookingId: string, mode: "entwurf" | "echt", formData: FormData): Promise<AdminActionResult> {
+  if (!(await isAdminAuthenticated())) return { error: "Nicht angemeldet." };
+  if (!lexwareKeySet()) return { error: "Lexware ist nicht verbunden (LEXWARE_API_KEY fehlt in Vercel)." };
+
+  const supabase = createAdminClient();
+  const { data: booking } = await supabase.from("bookings").select("*").eq("id", bookingId).maybeSingle();
+  if (!booking) return { error: "Buchung nicht gefunden." };
+  const b = booking as Booking;
+  const p = await getPaymentSummary(b);
+  const preview = await depositInvoicePreview(b, p);
+  if (!preview) return { error: "Für diese Buchung ist keine Anzahlung offen." };
+  if (preview.blocked) return { error: preview.blocked };
+  const taxMode = bookingTaxMode();
+  if (!taxMode) return { error: "Steuer-Einstellung fehlt." };
+
+  // Nicht doppelt: gibt es schon eine Anzahlungs- oder Gesamtrechnung?
+  if (mode === "echt") {
+    const { data: existing } = await supabase.from("booking_invoices").select("id").eq("booking_id", bookingId).in("kind", ["anzahlung", "gesamt"]).limit(1);
+    if (existing?.length) return { error: "Für diese Buchung gibt es schon eine Anzahlungs- bzw. Gesamtrechnung." };
+  }
+
+  const f = (k: string, max = 120) => String(formData.get(k) ?? "").trim().slice(0, max);
+  const address = { name: f("name"), supplement: f("supplement"), street: f("street"), zip: f("zip", 10), city: f("city", 80) };
+  if (!address.name) return { error: "Bitte den Rechnungsempfänger eintragen." };
+  // Über 250 € (keine Kleinbetragsrechnung) braucht die Rechnung die vollständige Anschrift
+  if (preview.amount > 250 && (!address.street || !address.zip || !address.city)) return { error: "Bitte die vollständige Anschrift eintragen (Straße, PLZ, Ort)." };
+  const send = formData.get("send") === "on";
+
+  const input = {
+    name: address.name,
+    supplement: address.supplement || null,
+    street: address.street || null,
+    zip: address.zip || null,
+    city: address.city || null,
+    countryCode: "DE",
+    serviceDate: b.event_date,
+    item: { name: preview.itemName, description: preview.description, grossAmount: preview.amount },
+    taxMode,
+    unitName: "Pauschale",
+    paymentTermDays: DEPOSIT_PAY_DAYS,
+    introduction: preview.introduction,
+    remark: preview.remark,
+  };
+
+  if (mode === "entwurf") {
+    try {
+      await createLexwareDraft(input);
+    } catch (e) {
+      return { error: `Lexware: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    await logActivity(bookingId, "rechnung", "Probe-Entwurf der Anzahlungsrechnung in Lexware angelegt (ohne Nummer, dort unter Entwürfe prüfen und löschen).");
+    return { success: true };
+  }
+
+  let inv: Awaited<ReturnType<typeof createLexwareInvoice>>;
+  try {
+    inv = await createLexwareInvoice(input);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await logActivity(bookingId, "rechnung", `⚠️ Anzahlungsrechnung über Lexware fehlgeschlagen: ${msg.slice(0, 200)}`);
+    return { error: `Lexware: ${msg} – bitte in Lexware nachsehen, ob die Rechnung trotzdem angelegt wurde, bevor du es erneut versuchst.` };
+  }
+  const r = await storeInvoice(b, { kind: "anzahlung", number: inv.number || null, amount: preview.amount, bytes: inv.pdf, fileName: inv.fileName, send, note: null, dueDate: null, noReminders: false });
+  if (r.error) {
+    await logActivity(bookingId, "rechnung", `⚠️ Anzahlungsrechnung ${inv.number} in Lexware erstellt, aber nicht abgelegt: ${r.error}`);
+    revalidate(bookingId);
+    return { error: `Rechnung ${inv.number} ist in Lexware erstellt, konnte hier aber nicht abgelegt werden – bitte das PDF aus Lexware unten hochladen.` };
+  }
+  await logActivity(bookingId, "rechnung", `${r.title} über Lexware erstellt${send && !r.mailNote ? " und per E-Mail verschickt" : ""}${r.mailNote}.`);
   revalidate(bookingId);
-  return mailNote ? { error: `Gespeichert${mailNote}.` } : { success: true };
+  return r.mailNote ? { error: `Erstellt${r.mailNote}.` } : { success: true };
 }
 
 /** Falsch hochgeladene Rechnung wieder entfernen (Datei + Eintrag). */

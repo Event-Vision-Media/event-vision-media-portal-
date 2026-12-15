@@ -41,6 +41,8 @@ import { ContractAdminCard } from "@/components/admin/ContractAdminCard";
 import { getLatestContract } from "@/lib/contract-server";
 import { agreedDeposit, contractRequired, fullPaymentTerms } from "@/lib/contract";
 import { getPaymentSummary } from "@/lib/payments";
+import { depositInvoicePreview } from "@/lib/booking-invoice";
+import { lexwareKeySet } from "@/lib/lexware";
 import { PaymentAdminCard } from "@/components/admin/PaymentAdminCard";
 import { listInvoices } from "@/lib/invoices";
 import { LayoutDraftCard } from "@/components/admin/LayoutDraftCard";
@@ -145,6 +147,9 @@ export default async function AdminBookingDetailPage(props: {
   const booking = bookingData as (Booking & { layouts: any; home_screens: any }) | null;
   const contract = booking ? await getLatestContract(booking.id) : null;
   const [payment, invoices] = booking ? await Promise.all([getPaymentSummary(booking), listInvoices(booking.id)]) : [null, []];
+  // Vorschlag Anzahlungsrechnung über Lexware – nur solange die Anzahlung offen ist und noch keine Rechnung existiert
+  const depositInvoice =
+    booking && payment && !invoices.some((i) => i.kind === "anzahlung" || i.kind === "gesamt") ? await depositInvoicePreview(booking, payment) : null;
   const info = booking ? (await loadBookingInfos([booking]))[0] : null;
   const videoGallery = booking ? await getGalleryForBooking(booking.id) : null;
   const videoGalleryItems = videoGallery && !videoGallery.deleted_at ? await galleryItems(videoGallery.id) : [];
@@ -491,7 +496,7 @@ export default async function AdminBookingDetailPage(props: {
           />
         )}
 
-        {payment && <PaymentAdminCard bookingId={booking.id} p={payment} invoices={invoices} hasEmail={Boolean(booking.email)} email={booking.email ?? null} />}
+        {payment && <PaymentAdminCard bookingId={booking.id} p={payment} invoices={invoices} hasEmail={Boolean(booking.email)} email={booking.email ?? null} depositInvoice={depositInvoice} lexwareKeySet={lexwareKeySet()} />}
 
         <VbBookingCard booking={booking} />
 

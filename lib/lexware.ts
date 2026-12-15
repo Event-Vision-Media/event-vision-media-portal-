@@ -1,7 +1,7 @@
 import "server-only";
 
-// Lexware Office Public API (https://developers.lexware.io/docs/) – nur für Rechnungen der
-// VisionBooth-Online-Buchungen. Schlüssel: LEXWARE_API_KEY. Max. 2 Anfragen/Sekunde.
+// Lexware Office Public API (https://developers.lexware.io/docs/) – Rechnungen der
+// VisionBooth-Online-Buchungen und Anzahlungsrechnungen zu Buchungen (per Klick im Admin). Schlüssel: LEXWARE_API_KEY. Max. 2 Anfragen/Sekunde.
 // Festgeschriebene Rechnungen lassen sich in Lexware nicht löschen (nur stornieren) – deshalb
 // entstehen Rechnungen nur, wenn VB_INVOICES=on gesetzt ist (Test nur mit eigenem Lexware-Testkonto!).
 
@@ -51,6 +51,10 @@ export interface LexInvoiceInput {
   taxMode: "kleinunternehmer" | "regel";
   introduction?: string;
   remark?: string;
+  /** Einheit der Position (Standard „Paket“) */
+  unitName?: string;
+  /** Zahlungsziel in Tagen (steht dann so auf der Rechnung) */
+  paymentTermDays?: number;
 }
 
 // Mittags, damit der Tag auch bei Sommer-/Winterzeit nicht verrutscht
@@ -75,7 +79,7 @@ function invoiceBody(i: LexInvoiceInput) {
         name: i.item.name,
         description: i.item.description,
         quantity: 1,
-        unitName: "Paket",
+        unitName: i.unitName ?? "Paket",
         unitPrice: vatfree
           ? { currency: "EUR", netAmount: amount, taxRatePercentage: 0 }
           : { currency: "EUR", grossAmount: amount, taxRatePercentage: 19 },
@@ -84,6 +88,9 @@ function invoiceBody(i: LexInvoiceInput) {
     totalPrice: { currency: "EUR" },
     taxConditions: { taxType: vatfree ? "vatfree" : "gross" },
     shippingConditions: { shippingType: "service", shippingDate: isoDay(i.serviceDate) },
+    ...(i.paymentTermDays
+      ? { paymentConditions: { paymentTermLabel: `Zahlbar innerhalb von ${i.paymentTermDays} Tagen ohne Abzug.`, paymentTermDuration: i.paymentTermDays } }
+      : {}),
     ...(i.introduction ? { introduction: i.introduction } : {}),
     ...(i.remark ? { remark: i.remark } : {}),
   };
