@@ -31,7 +31,8 @@ export function PaymentAdminCard({
   // Vorschlag fürs Upload-Formular: zuerst die Anzahlung, danach der Rest (bzw. alles ohne Anzahlung)
   const hasKind = (k: string) => invoices.some((i) => i.kind === k);
   const defaultKind = p.deposit === 0 ? "gesamt" : p.deposit && !hasKind("anzahlung") ? "anzahlung" : "rest";
-  const showLexware = Boolean(depositInvoice) && !hasKind("anzahlung") && !hasKind("gesamt");
+  // Nur sichtbar, wenn Lexware verbunden ist (Public API gibt es erst ab Lexware-Tarif XL)
+  const showLexware = lexwareKeySet && Boolean(depositInvoice) && !hasKind("anzahlung") && !hasKind("gesamt");
   const defaultAmount = defaultKind === "anzahlung" ? p.deposit : p.rest;
   return (
     <Card>
