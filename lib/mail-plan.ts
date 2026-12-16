@@ -19,6 +19,9 @@ import {
   GREETING_REMINDER_MAX_DAYS,
   REMINDER_DAYS_BEFORE,
   REMINDER_MIN_DAYS,
+  REMINDER_AFTER_CONFIRM_DAYS,
+  FINAL_REMINDER_DAYS,
+  FINAL_REMINDER_GAP_DAYS,
 } from "@/lib/journey-mails";
 
 /**
@@ -109,10 +112,22 @@ export async function mailPlanFor(b: Booking): Promise<MailPlan> {
     if (!inReminderWindow && date <= add(event, -2)) push(date, "Vertrag unterschreiben", false);
   }
 
-  // Allgemeine Erinnerung vor dem Event
+  // Allgemeine Erinnerung vor dem Event (kurzfristig bestätigt: erst 1–2 Tage nach der Bestätigung)
+  let reminderDay: string | null = b.reminder_sent_at ? iso(new Date(b.reminder_sent_at)) : null;
   if (!b.reminder_sent_at) {
-    const date = maxDate(today, add(event, -REMINDER_DAYS_BEFORE));
-    if (date <= add(event, -REMINDER_MIN_DAYS)) push(date, "Erinnerung: offene Schritte & Empfehlungen", false);
+    const confirmedDay = b.confirmed_at ? new Date(b.confirmed_at).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }) : today;
+    let date = maxDate(today, add(event, -REMINDER_DAYS_BEFORE), add(confirmedDay, REMINDER_AFTER_CONFIRM_DAYS));
+    if (date > add(event, -REMINDER_MIN_DAYS)) date = maxDate(today, add(confirmedDay, 1));
+    if (date <= add(event, -REMINDER_MIN_DAYS)) {
+      push(date, "Erinnerung: offene Schritte & Empfehlungen", false);
+      reminderDay = date;
+    }
+  }
+
+  // Letzte Erinnerung ca. 10 Tage vorher – nur falls im Portal dann noch etwas fehlt
+  if (reminderDay && !logged.has("letzte_erinnerung")) {
+    const date = maxDate(today, add(event, -FINAL_REMINDER_DAYS), add(reminderDay, FINAL_REMINDER_GAP_DAYS));
+    if (date <= add(event, -REMINDER_MIN_DAYS)) push(date, "Letzte Erinnerung an offene Schritte", false, "nur falls dann noch etwas fehlt");
   }
 
   // Begrüßungsansage fürs Audiogästebuch

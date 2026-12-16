@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AdminHeader } from "@/components/admin/AdminHeader";
-import { rebookingMail, waitingInquiriesMail, adminNotificationMail, cashReminderMail, confirmationMail, portalInviteMail, contractReminderMail, depositReminderMail, paymentCompleteMail, restTransferReminderMail, declineMail, followupMail, mediaReadyMail, inquiryReceivedMail, reminderMail, reservationMail, type MailBooking, pickupReminderMail, greetingReminderMail, greetingAdminMail, gameReminderMail, depositReceivedMail, photoGameReminderMail, shippedMail, returnReminderMail } from "@/lib/email";
+import { rebookingMail, waitingInquiriesMail, adminNotificationMail, cashReminderMail, confirmationMail, portalInviteMail, contractReminderMail, depositReminderMail, paymentCompleteMail, restTransferReminderMail, declineMail, followupMail, mediaReadyMail, inquiryReceivedMail, reminderMail, reservationMail, type MailBooking, pickupReminderMail, greetingReminderMail, greetingAdminMail, gameReminderMail, depositReceivedMail, photoGameReminderMail, shippedMail, returnReminderMail, finalReminderMail, openStepsAdminMail } from "@/lib/email";
 import { priceSelection } from "@/lib/catalog";
 import { depositFor } from "@/lib/contract";
 import { weeklyPlanMail, vbAfterMail, vbBeforeMail, vbDeletionMail, vbInvoiceMail, vbManageMail, vbAdminOrderMail, offerMail, offerExpiredMail, offerAdminMail } from "@/lib/email";
@@ -108,6 +108,14 @@ export default async function AdminMailPreviewPage(props: { searchParams: Promis
     {
       title: "6b · Erinnerung mit VisionBooth-Empfehlung (wenn Zusatz eingeschaltet)",
       mail: reminderMail(sample, [], [{ name: "XXL-LOVE Leuchtbuchstaben", priceLabel: "149,00 €" }], business ? { price: 149, list: 299, tryUrl: "https://visionbooth.de/vb/demo" } : { price: 59, list: 129, tryUrl: "https://visionbooth.de/vb/demo" }),
+    },
+    {
+      title: "6c · Letzte Erinnerung 10 Tage vorher (nur wenn noch etwas fehlt)",
+      mail: finalReminderMail(sample, business ? ["Startbildschirm auswählen", "Foto-Layout auswählen"] : ["Deinen Startbildschirm auswählen", "Dein Foto-Layout auswählen"], "2027-06-05"),
+    },
+    {
+      title: "6d · An dich: 5 Tage vorher fehlt noch etwas",
+      mail: openStepsAdminMail([{ id: "beispiel", booking_code: sample.booking_code, name: sample.customer_name || sample.couple_names || "", event_date: sample.event_date, steps: ["Startbildschirm auswählen", "Foto-Layout auswählen"] }]),
     },
     { title: "7 · Nach dem Event: Fotos + Bewertung (automatisch)", mail: followupMail(sample, "https://g.page/r/beispiel/review", { photos: true, audios: 0 }) },
     { title: "7b · Nach dem Event: nur Audiogästebuch (automatisch)", mail: followupMail(sample, "https://g.page/r/beispiel/review", { photos: false, audios: 23 }) },

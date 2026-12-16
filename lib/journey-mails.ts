@@ -10,7 +10,7 @@ import { dateFromText } from "@/lib/calendar";
 import { contractRequired, depositForBooking, fullPaymentTerms, isShortNotice, restDueDaysFor, SHORT_LAST_DAYS } from "@/lib/contract";
 import { logActivity } from "@/lib/activity-log";
 import { backdropMissing, backdropState } from "@/lib/backdrop-server";
-import { reviewReminderMail, galleryExpiryMail, gameReminderMail, photoGameReminderMail, returnReminderMail, greetingAdminMail, greetingReminderMail, rebookingMail, waitingInquiriesMail, cashReminderMail, pickupReminderMail, contractReminderMail, depositReminderMail, followupMail, reminderMail, restTransferReminderMail, sendEmail, type MailBooking } from "@/lib/email";
+import { reviewReminderMail, galleryExpiryMail, gameReminderMail, photoGameReminderMail, returnReminderMail, greetingAdminMail, greetingReminderMail, finalReminderMail, openStepsAdminMail, rebookingMail, waitingInquiriesMail, cashReminderMail, pickupReminderMail, contractReminderMail, depositReminderMail, followupMail, reminderMail, restTransferReminderMail, sendEmail, type MailBooking } from "@/lib/email";
 import { getPaymentSummary } from "@/lib/payments";
 import { GALLERY_UNLOCK_DAYS, getAudioGreetingDeadline, type Booking } from "@/lib/types";
 import { deliveryUpsells } from "@/lib/delivery-upsell";
@@ -30,7 +30,17 @@ import { galleryPublicUrl } from "@/lib/event-gallery-server";
 /** Erinnerung geht raus, sobald das Event höchstens so viele Tage entfernt ist … */
 export const REMINDER_DAYS_BEFORE = 28;
 /** … aber nicht mehr, wenn es näher als das ist (dann lohnt es nicht mehr). */
-export const REMINDER_MIN_DAYS = 3;
+export const REMINDER_MIN_DAYS = 2;
+/** Kurzfristig bestätigt: erste Erinnerung frühestens so viele Tage nach der Bestätigung (nicht direkt nach der Willkommens-Mail). */
+export const REMINDER_AFTER_CONFIRM_DAYS = 2;
+/** Letzte Erinnerung, wenn im Portal noch etwas fehlt (Startbildschirm, Layout …) – so viele Tage vor dem Event. */
+export const FINAL_REMINDER_DAYS = 10;
+/** … frühestens so viele Tage nach der allgemeinen Erinnerung. */
+export const FINAL_REMINDER_GAP_DAYS = 4;
+/** „Bitte bis“ in der letzten Erinnerung: so viele Tage vor dem Event. */
+export const FINAL_REMINDER_DEADLINE_DAYS = 7;
+/** Info an dich, wenn so kurz vor dem Event noch etwas fehlt. */
+export const OPEN_STEPS_ADMIN_DAYS = 5;
 /** Nachher-Mail nur für Events der letzten X Tage (verhindert Massenversand beim ersten Start). */
 export const FOLLOWUP_MAX_AGE_DAYS = 30;
 /** Tage nach der Danke-Mail bis zur (einmaligen) Bewertungs-Erinnerung */
@@ -68,6 +78,10 @@ export interface JourneyRunResult {
   photoGameReminders: { booking: string; sent: boolean }[];
   /** Online-Galerie läuft in wenigen Tagen ab (mit Verlängerungs-Angebot). */
   galleryExpiry: { booking: string; sent: boolean }[];
+  /** Letzte Erinnerung ca. 10 Tage vorher (nur wenn im Portal noch etwas fehlt). */
+  finalReminders: { booking: string; openSteps: string[]; sent: boolean }[];
+  /** Info an dich: kurz vor dem Event fehlt noch etwas. */
+  openStepsAdmin: string[];
 }
 
 function toMailBooking(b: Booking): MailBooking {
@@ -154,7 +168,7 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
   };
-  const result: JourneyRunResult = { reminders: [], followups: [], reviewReminders: [], contractReminders: [], paymentReminders: [], pickupReminders: [], returnReminders: [], waitingInquiries: [], adminDigestSent: false, rebookingOffers: [], greetingReminders: [], gameReminders: [], photoGameReminders: [], galleryExpiry: [] };
+  const result: JourneyRunResult = { reminders: [], followups: [], reviewReminders: [], contractReminders: [], paymentReminders: [], pickupReminders: [], returnReminders: [], waitingInquiries: [], adminDigestSent: false, rebookingOffers: [], greetingReminders: [], gameReminders: [], photoGameReminders: [], galleryExpiry: [], finalReminders: [], openStepsAdmin: [] };
 
   // ---- Für dich: Anfragen, die seit über 24 Stunden unbeantwortet sind ----
   const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
@@ -174,6 +188,9 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
   // Höchstens eine automatische Mail pro Kunde und Tag. Zeitkritisches (Abholung morgen, Zahlungen)
   // läuft zuerst; alles andere wartet bei einer Überschneidung bis zum nächsten Lauf (Folgetag).
   const mailedToday = new Set<string>();
+  const berlinDay = (ts: string) => new Date(ts).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+  const confirmedLongEnough = (b: Booking) =>
+    !b.confirmed_at || berlinDay(b.confirmed_at) <= addDays(-(daysUntil(b.event_date) <= 4 ? 1 : REMINDER_AFTER_CONFIRM_DAYS));
 
   // ---- Selbstabholung: Erinnerung am Tag vor der Abholung (inkl. Barbetrag) ----
   const { data: pickupCandidates } = await supabase
@@ -397,6 +414,8 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
 
   for (const b of (upcoming ?? []) as Booking[]) {
     if (mailedToday.has(b.id)) continue;
+    // Kurzfristig bestätigt? Nicht direkt nach der Willkommens-Mail (dort stehen die Schritte schon drin)
+    if (!confirmedLongEnough(b)) continue;
     const openSteps = await openStepsFor(b);
     // Selbstabholung gebucht? Dann zuerst die bequeme Lieferung empfehlen
     const delivery = deliveryUpsells(b.inquiry_items)[0];
@@ -440,6 +459,72 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
     }
     if (sent || dryRun) mailedToday.add(b.id);
     result.reminders.push({ booking: b.booking_code, openSteps, recommendations: recs.map((r) => r.name), sent });
+  }
+
+  // Begrüßungsansage hat eine eigene Erinnerung; Zugangshinweise sind freiwillig und lösen allein nichts aus
+  const notGreeting = (x: string) => !x.includes("Begrüßungsansage");
+  const important = (x: string) => notGreeting(x) && !x.includes("Anfahrt");
+
+  // ---- Letzte Erinnerung ca. 10 Tage vorher – nur wenn im Portal noch etwas fehlt ----
+  // Einmalig (activity_log „letzte_erinnerung“), frühestens 4 Tage nach der allgemeinen Erinnerung.
+  const { data: finalCandidates } = await supabase
+    .from("bookings")
+    .select("*")
+    .eq("lifecycle", "bestaetigt")
+    .eq("portal_invite_pending", false)
+    .not("email", "is", null)
+    .not("reminder_sent_at", "is", null)
+    .gte("event_date", addDays(REMINDER_MIN_DAYS))
+    .lte("event_date", addDays(FINAL_REMINDER_DAYS))
+    .limit(MAX_PER_RUN);
+  const finalIds = (finalCandidates ?? []).map((b) => b.id);
+  if (finalIds.length) {
+    const { data: finalLogs } = await supabase.from("activity_log").select("booking_id").eq("event_type", "letzte_erinnerung").in("booking_id", finalIds);
+    const done = new Set((finalLogs ?? []).map((r) => r.booking_id));
+    for (const b of (finalCandidates ?? []) as Booking[]) {
+      if (done.has(b.id) || mailedToday.has(b.id)) continue;
+      if (Date.now() - Date.parse(b.reminder_sent_at!) < FINAL_REMINDER_GAP_DAYS * 86_400_000) continue;
+      const steps = (await openStepsFor(b)).filter(notGreeting);
+      if (!steps.some(important)) continue;
+      const deadline = addDays(daysUntil(b.event_date) - FINAL_REMINDER_DEADLINE_DAYS);
+      let sent = false;
+      if (!dryRun) {
+        const mail = finalReminderMail(toMailBooking(b), steps, deadline >= addDays(1) ? deadline : null);
+        sent = (await sendEmail({ to: b.email!, ...mail })).sent;
+        if (sent) await logActivity(b.id, "letzte_erinnerung", mailLog(b, mail.subject, `Event in ${daysUntil(b.event_date)} Tagen, noch offen: ${steps.join(", ")}.`));
+      }
+      if (sent || dryRun) mailedToday.add(b.id);
+      result.finalReminders.push({ booking: b.booking_code, openSteps: steps, sent });
+    }
+  }
+
+  // ---- Für dich: kurz vor dem Event fehlt noch etwas (eine Sammel-Mail, je Buchung nur einmal) ----
+  if (process.env.ADMIN_EMAIL) {
+    const { data: adminCandidates } = await supabase
+      .from("bookings")
+      .select("*")
+      .eq("lifecycle", "bestaetigt")
+      .eq("portal_invite_pending", false)
+      .gte("event_date", addDays(1))
+      .lte("event_date", addDays(OPEN_STEPS_ADMIN_DAYS))
+      .limit(MAX_PER_RUN);
+    const adminIds = (adminCandidates ?? []).map((b) => b.id);
+    if (adminIds.length) {
+      const { data: infoLogs } = await supabase.from("activity_log").select("booking_id").eq("event_type", "offen_info").in("booking_id", adminIds);
+      const informed = new Set((infoLogs ?? []).map((r) => r.booking_id));
+      const list: { id: string; booking_code: string; name: string; event_date: string; steps: string[] }[] = [];
+      for (const b of (adminCandidates ?? []) as Booking[]) {
+        if (informed.has(b.id)) continue;
+        // Neutrale Formulierung („Startbildschirm auswählen“) für die Mail an dich
+        const steps = (await openStepsFor({ ...b, address_form: "sie" })).filter(important);
+        if (steps.length) list.push({ id: b.id, booking_code: b.booking_code, name: b.customer_name || b.couple_names || b.booking_code, event_date: b.event_date, steps });
+      }
+      if (list.length && !dryRun) {
+        const sent = (await sendEmail({ to: process.env.ADMIN_EMAIL, ...openStepsAdminMail(list) })).sent;
+        if (sent) for (const x of list) await logActivity(x.id, "offen_info", `📧 Info an dich: ${daysUntil(x.event_date)} Tage vor dem Event fehlt noch: ${x.steps.join(", ")}.`);
+      }
+      result.openStepsAdmin = list.map((x) => x.booking_code);
+    }
   }
 
   // ---- Audiogästebuch: Begrüßungsansage fehlt noch ----

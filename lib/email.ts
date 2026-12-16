@@ -693,6 +693,54 @@ export function contractReminderMail(b: MailBooking) {
 }
 
 /**
+ * Letzte Erinnerung ca. 10 Tage vor dem Event – nur wenn im Portal noch etwas fehlt
+ * (Startbildschirm, Layout, Motiv, WLAN …). deadline = „bitte bis“ (null = so bald wie möglich).
+ */
+export function finalReminderMail(b: MailBooking, openSteps: string[], deadline: string | null) {
+  const sie = isSie(b);
+  const url = portalUrl();
+  const date = esc(formatDateGerman(b.event_date));
+  const by = deadline ? `bis spätestens <strong>${esc(formatDateGerman(deadline))}</strong>` : "so bald wie möglich";
+  const intro = sie
+    ? `Ihr Event am <strong>${date}</strong> rückt näher! Damit wir alles rechtzeitig für Sie vorbereiten können, fehlt im Kundenportal noch Folgendes – bitte ergänzen Sie das ${by}:`
+    : `dein Event am <strong>${date}</strong> rückt näher! Damit wir alles rechtzeitig für dich vorbereiten können, fehlt in deinem Kundenportal noch Folgendes – bitte erledige das ${by}:`;
+  const steps = `<ul style="margin:14px 0;padding-left:20px;line-height:1.8">${openSteps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const outro = sie
+    ? "Dauert nur ein paar Minuten. Falls bis dahin nichts ausgewählt ist, melden wir uns kurz bei Ihnen. Fragen? Antworten Sie einfach auf diese E-Mail."
+    : "Dauert nur ein paar Minuten. Falls bis dahin nichts ausgewählt ist, melden wir uns kurz bei dir. Fragen? Antworte einfach auf diese E-Mail.";
+  return {
+    subject: sie ? `Bitte noch ergänzen: Angaben für Ihr Event – ${b.booking_code}` : `Kurze Erinnerung: Es fehlen noch ein paar Angaben – ${b.booking_code}`,
+    html: layout(
+      sie ? "Bitte noch ergänzen" : "Fast geschafft!",
+      `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${steps}${codeBox(b)}<p style="color:#6f7882;font-size:13px;line-height:1.6">${outro}</p>`
+    ),
+    text: `${greeting(b)},\n\n${stripTags(intro)}\n${openSteps.map((x) => `- ${x}`).join("\n")}\n\n${url ? `${url}/dashboard\n` : ""}Zugangscode: ${loginCode(b)}\n\n${outro}\n\n${BRAND}`,
+  };
+}
+
+/** Für dich: Bei diesen Buchungen fehlt kurz vor dem Event noch etwas im Portal (Kunde wurde schon erinnert). */
+export function openStepsAdminMail(list: { id: string; booking_code: string; name: string; event_date: string; steps: string[] }[]) {
+  const url = portalUrl();
+  const rows = list
+    .map(
+      (x) => `<div style="margin:0 0 14px;padding:12px 14px;border-radius:10px;background:#fbf8f1;border:1px solid #ebdab3">
+<p style="margin:0;font-weight:600">${url ? `<a href="${esc(url)}/admin/bookings/${esc(x.id)}" style="color:#1f2328">${esc(x.booking_code)} · ${esc(x.name)}</a>` : `${esc(x.booking_code)} · ${esc(x.name)}`}</p>
+<p style="margin:2px 0 6px;font-size:13px;color:#6f7882">Event am ${esc(formatDateGerman(x.event_date))}</p>
+<p style="margin:0;font-size:14px">Fehlt noch: ${esc(x.steps.join(", "))}</p></div>`
+    )
+    .join("");
+  const n = list.length;
+  return {
+    subject: n === 1 ? `Kurz vor dem Event fehlt noch etwas – ${list[0].booking_code}` : `${n} Buchungen: kurz vor dem Event fehlt noch etwas`,
+    html: layout(
+      "Kunde hat noch nicht alles ausgewählt",
+      `<p style="line-height:1.6">${n === 1 ? "Bei dieser Buchung" : "Bei diesen Buchungen"} fehlt wenige Tage vor dem Event noch etwas im Kundenportal. Der Kunde wurde automatisch erinnert (bzw. hat die Schritte bei kurzfristiger Buchung in der Bestätigung bekommen). Am besten kurz anrufen oder per WhatsApp nachfassen, notfalls selbst ein passendes Standard-Layout bzw. einen Startbildschirm auswählen.</p>${rows}`
+    ),
+    text: `Kurz vor dem Event fehlt noch etwas:\n${list.map((x) => `- ${x.booking_code} ${x.name} (${formatDateGerman(x.event_date)}): ${x.steps.join(", ")}${url ? ` – ${url}/admin/bookings/${x.id}` : ""}`).join("\n")}`,
+  };
+}
+
+/**
  * Erinnerung: Begrüßungsansage fürs Audiogästebuch fehlt noch.
  * overdue = Frist schon vorbei (Upload geht trotzdem weiter).
  */
