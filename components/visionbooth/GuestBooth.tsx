@@ -68,6 +68,8 @@ interface GuestEvent {
   probe?: boolean;
   /** Bestandskunde probiert im Kundenportal aus (Live-Demo mit eigenem Rahmen) */
   tryout?: { backUrl: string; price: string; list: string };
+  /** Öffentliche Live-Demo auf visionbooth.de: Weg zur Buchung */
+  demoBook?: { href: string; price: string };
 }
 
 type Format = "einzel" | "streifen";
@@ -781,7 +783,7 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
     <main
       ref={mainRef}
       className="vb flex flex-col"
-      style={{ ["--a" as string]: gold, ["--ink" as string]: ink, paddingTop: "env(safe-area-inset-top)", paddingBottom: event.tryout ? "calc(env(safe-area-inset-bottom) + 5.5rem)" : "env(safe-area-inset-bottom)" }}
+      style={{ ["--a" as string]: gold, ["--ink" as string]: ink, paddingTop: "env(safe-area-inset-top)", paddingBottom: event.tryout || event.demoBook ? "calc(env(safe-area-inset-bottom) + 5.5rem)" : "env(safe-area-inset-bottom)" }}
     >
       <div className="vb-aurora" aria-hidden />
       <input ref={fileRef} type="file" accept="image/*" capture="user" className="hidden" onChange={(e) => fromFile(e.target.files?.[0])} />
@@ -799,6 +801,16 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
             Gefällt mir – für {event.tryout.price} <span className="font-medium line-through opacity-60">{event.tryout.list}</span> dazubuchen
           </a>}
         </>
+      )}
+      {event.demoBook && step !== "kamera" && (
+        <a
+          href={event.demoBook.href}
+          onClick={() => vbTrack("vb_demo_buchen")}
+          className="fixed inset-x-0 bottom-0 z-40 mx-auto mb-[max(1rem,env(safe-area-inset-bottom))] flex w-[calc(100%-2rem)] max-w-sm items-center justify-center gap-2 rounded-full px-5 py-3.5 text-[15px] font-bold text-[#1a1408] shadow-[0_14px_30px_-10px_rgba(0,0,0,0.7)]"
+          style={{ background: "linear-gradient(180deg,#f0d595,#c9a04e)" }}
+        >
+          Gefällt’s dir? Jetzt buchen – ab {event.demoBook.price}
+        </a>
       )}
       {event.probe && (
         <div className="relative z-20 mx-auto mt-3 w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-white/15 bg-black/60 px-4 py-2.5 text-center text-[12.5px] leading-snug text-white/85 backdrop-blur">
@@ -1088,6 +1100,19 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
             </div>
           )}
 
+          {event.demoBook && variants.some((v) => v.style) && (
+            <div className="vb-in vb-glass rounded-2xl p-4 text-center">
+              <p className="text-[15px] font-semibold">✨ Genau so erleben es eure Gäste</p>
+              <p className="mt-1 text-xs text-white/65">Mit eurem Namen im Rahmen, KI-Verwandlungen und allen Fotos in einer Galerie – ohne App, ohne Aufbau.</p>
+              <a
+                href={event.demoBook.href}
+                onClick={() => vbTrack("vb_demo_buchen")}
+                className="vb-btn mt-3 block w-full rounded-full py-3 text-[15px] font-bold"
+              >
+                Für euer Event buchen – ab {event.demoBook.price}
+              </a>
+            </div>
+          )}
           {event.aiStyles.length > 0 && !rawRef.current && (
             <p className="vb-glass rounded-2xl px-4 py-3 text-center text-xs text-white/70">
               Lust auf eine KI-Verwandlung? Die gibt&apos;s beim <strong className="text-white">Einzelfoto</strong>.

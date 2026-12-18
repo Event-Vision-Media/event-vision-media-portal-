@@ -1,12 +1,13 @@
 // Anonymer Besucher-Trichter für visionbooth.de und den VisionBooth-Upsell im Kundenportal.
 // Gespeichert in funnel_events (Schritt mit Präfix „vb_“, Quelle im Feld campaign) – ohne Cookies, ohne IP, ohne Kennung.
 
-export const VB_FUNNEL_STEPS = ["vb_besuch", "vb_demo", "vb_buchen", "vb_paket", "vb_details", "vb_uebersicht", "vb_bezahlen", "vb_upsell_gesehen"] as const;
+export const VB_FUNNEL_STEPS = ["vb_besuch", "vb_demo", "vb_demo_buchen", "vb_buchen", "vb_paket", "vb_details", "vb_uebersicht", "vb_bezahlen", "vb_upsell_gesehen"] as const;
 export type VbFunnelStep = (typeof VB_FUNNEL_STEPS)[number];
 
 export const VB_FUNNEL_LABELS: Record<VbFunnelStep, string> = {
   vb_besuch: "Auf visionbooth.de gekommen",
   vb_demo: "Live-Demo geöffnet",
+  vb_demo_buchen: "… davon in der Demo auf „Buchen“ getippt",
   vb_buchen: "Buchung gestartet (Anlass)",
   vb_paket: "Paket ausgewählt",
   vb_details: "Details eingeben",

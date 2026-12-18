@@ -3,7 +3,7 @@ import { VbLogo } from "@/components/visionbooth/VbLogo";
 import { VB_DEMO_SLUG, loadVbEvent, toGuestEvent, vbClosedReason, vbProbeKey } from "@/lib/visionbooth";
 import { vbTryBookingId } from "@/lib/vb-upsell";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getOccasion, guessOccasion } from "@/components/visionbooth/packages";
+import { getOccasion, getPlan, guessOccasion } from "@/components/visionbooth/packages";
 import { getTemplate } from "@/components/visionbooth/templates";
 import { activeVbPromo, vbEuro, vbPrice } from "@/lib/vb-promo";
 import { logActivity } from "@/lib/activity-log";
@@ -97,5 +97,8 @@ export default async function VisionBoothGuestPage(props: { params: Promise<{ sl
     }
   }
 
-  return <GuestBooth event={probe ? { ...guest, aiStyles: [], galleryEnabled: false, leads: null, challenges: [], reveal: null, probe: true } : guest} />;
+  if (probe) return <GuestBooth event={{ ...guest, aiStyles: [], galleryEnabled: false, leads: null, challenges: [], reveal: null, probe: true }} />;
+  // Öffentliche Live-Demo: Buchen-Knopf, damit Begeisterte nicht in einer Sackgasse landen
+  const demoBook = event.slug === VB_DEMO_SLUG ? { href: "/vb/buchen", price: vbEuro(vbPrice(getPlan("party").price)) } : undefined;
+  return <GuestBooth event={demoBook ? { ...guest, demoBook } : guest} />;
 }

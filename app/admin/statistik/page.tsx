@@ -560,6 +560,11 @@ export default async function AdminStatsPage(props: { searchParams: Promise<{ ze
                     <td className="py-1.5 text-right tabular-nums">{vbCount("vb_demo")}</td>
                     <td />
                   </tr>
+                  <tr className="text-anthracite-500">
+                    <td className="py-1.5">{VB_FUNNEL_LABELS.vb_demo_buchen}</td>
+                    <td className="py-1.5 text-right tabular-nums">{vbCount("vb_demo_buchen")}</td>
+                    <td />
+                  </tr>
                 </tbody>
               </table>
             </div>
