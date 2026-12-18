@@ -802,7 +802,8 @@ export function GuestBooth({ event }: { event: GuestEvent }) {
           </a>}
         </>
       )}
-      {event.demoBook && step !== "kamera" && (
+      {/* Leiste nur, solange unten kein Buchen-Hinweis steht – nie zwei Buchen-Knöpfe gleichzeitig */}
+      {event.demoBook && step !== "kamera" && !(step === "ergebnis" && variants.some((v) => v.style)) && (
         <a
           href={event.demoBook.href}
           onClick={() => vbTrack("vb_demo_buchen")}
