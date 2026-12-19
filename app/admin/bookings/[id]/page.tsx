@@ -289,7 +289,12 @@ export default async function AdminBookingDetailPage(props: {
           <Link href="/admin/dashboard" className="text-sm text-anthracite-400 hover:text-anthracite-700">
             ← Zurück zur Übersicht
           </Link>
-          <BookingRowActions bookingId={booking.id} />
+          <div className="flex items-center gap-3">
+            <Link href={`/admin/bookings/${booking.id}/auftragsblatt`} className="rounded-full border border-anthracite-200 bg-white px-3 py-1.5 text-sm font-medium text-anthracite-700 hover:border-anthracite-400">
+              📄 Auftragsblatt
+            </Link>
+            <BookingRowActions bookingId={booking.id} />
+          </div>
         </div>
 
         <Card>

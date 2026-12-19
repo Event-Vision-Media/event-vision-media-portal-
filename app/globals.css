@@ -41,6 +41,8 @@
   body {
     background: #fff !important;
     background-image: none !important;
+    /* min-h-screen würde beim Drucken eine leere Zusatzseite erzeugen */
+    min-height: 0 !important;
   }
   *,
   *::before,
