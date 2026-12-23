@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { bookVbAddon } from "@/app/actions/vb-addon";
 import { OccasionIcon } from "@/components/visionbooth/site/OccasionIcon";
 
+import { vbPitchText, vbPitchTitle } from "@/lib/vb-pitch";
 import { activeVbPromo, vbEuro as euro, vbPrice } from "@/lib/vb-promo";
 const START_NOW =
   "Bitte sofort einrichten: Ich möchte, dass ihr meine VisionBooth direkt einrichtet – also schon vor Ablauf der 14-tägigen Widerrufsfrist. Mir ist klar, dass mein Widerrufsrecht erlischt, sobald alles vollständig erbracht ist, und dass ich bei einem früheren Widerruf anteilig zahle.";
@@ -15,7 +16,7 @@ const LATER_KEY = "vb-upsell-spaeter";
 type Option = { id: string; title: string; price: number; list: number; points: string[]; tag?: string };
 
 /**
- * Kundenportal: VisionBooth als Zusatz zur Buchung („Jeder Gast wird zur Fotobox“).
+ * Kundenportal: VisionBooth als Zusatz zur Buchung (Gästefotos per QR-Code sammeln).
  * Keine Online-Zahlung – der Preis kommt zum Restbetrag bzw. als Nachzahlung.
  */
 export function VbAddonCard({
@@ -133,9 +134,9 @@ export function VbAddonCard({
             </button>
           )}
         </div>
-        <h2 className="mt-1.5 font-serif text-[1.45rem] font-semibold leading-snug">Jedes Handy wird zur KI‑Fotobox</h2>
+        <h2 className="mt-1.5 font-serif text-[1.45rem] font-semibold leading-snug">{vbPitchTitle(sie)}</h2>
         <p className="mt-1.5 text-[14px] leading-relaxed text-white/70">
-          {t("Eure Gäste fotografieren mit dem eigenen Handy – mit eurem Rahmen und KI-Verwandlungen.", "Ihre Gäste fotografieren mit dem eigenen Handy – mit Ihrem Rahmen und KI-Verwandlungen.")}
+          {vbPitchText(sie)}
         </p>
 
         {!buying ? (

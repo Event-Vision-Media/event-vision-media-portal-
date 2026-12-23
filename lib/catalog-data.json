@@ -445,8 +445,8 @@
     },
     {
       "id": "visionbooth",
-      "name": "VisionBooth – digitale Fotobox fürs Handy",
-      "desc": "Zusätzlich fotografieren eure Gäste per QR-Code mit dem eigenen Handy – mit eurem Rahmen, gemeinsamer Online-Galerie und 100 KI-Verwandlungen. Nur zusammen mit einer Buchung – sonst 129 €.",
+      "name": "Gästefotos per QR-Code sammeln (VisionBooth)",
+      "desc": "QR-Code auf die Tische stellen, Gäste scannen ihn und teilen ihre Fotos – ohne App. Alle Bilder landen in eurer gemeinsamen Galerie. Mit dabei: euer Foto-Rahmen und 100 KI-Verwandlungen. Nur zusammen mit einer Buchung – sonst 129 €.",
       "price": 59,
       "listPrice": 129,
       "from": false,
@@ -458,16 +458,17 @@
       ],
       "privateOnly": true,
       "features": [
-        "Variante mit KI: 100 KI-Verwandlungen (z. B. als Comic) – bis zu 3 pro Gast",
-        "Gäste fotografieren per QR-Code mit dem eigenen Handy – ohne App",
-        "Euer Rahmen mit Namen & Datum · gemeinsame Online-Galerie",
+        "Gäste scannen den QR-Code und teilen ihre Fotos – ohne App",
+        "Alle Bilder in eurer gemeinsamen Online-Galerie",
+        "Euer Rahmen mit Namen & Datum",
+        "Mit dabei: 100 KI-Verwandlungen (z. B. als Comic) – bis zu 3 pro Gast",
         "Gäste-Link 14 Tage aktiv · Fotos 90 Tage abrufbar"
       ]
     },
     {
       "id": "visionbooth-firma",
-      "name": "VisionBooth – digitale Fotobox fürs Handy",
-      "desc": "Zusätzlich fotografieren Ihre Gäste per QR-Code mit dem eigenen Handy – mit Ihrem Logo im Rahmen, Online-Galerie und 200 KI-Bildern. Nur zusammen mit einer Buchung – sonst 299 €.",
+      "name": "Gästefotos per QR-Code sammeln (VisionBooth)",
+      "desc": "QR-Code auf die Tische stellen, Gäste scannen ihn und teilen ihre Fotos – ohne App. Alle Bilder landen in Ihrer gemeinsamen Galerie. Mit dabei: Ihr Logo im Foto-Rahmen und 200 KI-Bilder. Nur zusammen mit einer Buchung – sonst 299 €.",
       "price": 149,
       "listPrice": 299,
       "from": false,
@@ -479,9 +480,10 @@
       ],
       "businessOnly": true,
       "features": [
-        "Business-Variante mit KI: 200 KI-Bilder – bis zu 3 pro Gast",
-        "Gäste fotografieren per QR-Code mit dem eigenen Handy – ohne App",
-        "Ihr Logo im Rahmen · Online-Galerie",
+        "Gäste scannen den QR-Code und teilen ihre Fotos – ohne App",
+        "Alle Bilder in Ihrer gemeinsamen Online-Galerie",
+        "Ihr Logo im Rahmen",
+        "Mit dabei: 200 KI-Bilder – bis zu 3 pro Gast",
         "Gäste-Link 7 Tage aktiv · Fotos 90 Tage abrufbar"
       ]
     },

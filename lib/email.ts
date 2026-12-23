@@ -1,3 +1,4 @@
+import { vbPitchText, vbPitchTitle } from "@/lib/vb-pitch";
 import "server-only";
 import { WIFI_PRICE, type WifiState } from "@/lib/wifi";
 import { extraFeatures, extraWasPrice, followupLine, formatEuro, freeExtraInfo, packageFeatures } from "@/lib/catalog";
@@ -382,7 +383,7 @@ ${recs.map((r) => `<p style="margin:4px 0">${esc(r.name)} – <strong>${esc(r.pr
   return {
     subject: sie ? `Noch ${span} bis zu Ihrem Event – ${b.booking_code}` : `Noch ${span} bis zu deinem Event! – ${b.booking_code}`,
     html: layout(title, `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${steps}${wifiBlock(sie, wifi)}${codeBox(b)}${vbOffer ? vbOfferBlock(sie, vbOffer) : ""}${recHtml}`),
-    text: `${greeting(b)},\n\n${stripTags(intro)}\n${openSteps.map((s) => `- ${s}`).join("\n")}${wifi.needed ? `\n\n${stripTags(wifiText(sie, wifi))}` : ""}\n\nZugangscode: ${loginCode(b)}${url ? `\n${url}` : ""}${vbOffer ? `\n\nNeu: Jedes Handy wird zur KI-Fotobox – ${sie ? "Ihre" : "eure"} Gäste fotografieren mit dem eigenen Handy, mit ${sie ? "Ihrem" : "eurem"} Rahmen und KI-Verwandlungen.${vbOffer.tryUrl ? ` Kurz ausprobieren: ${vbOffer.tryUrl}` : ""}\n${euro2(vbOffer.price)} statt ${euro2(vbOffer.list)}, im Kundenportal dazubuchbar.` : ""}${recs.length ? `\n\nNoch verfügbar:\n${recs.map((r) => `- ${r.name}: ${r.priceLabel}`).join("\n")}` : ""}\n\n${BRAND}`,
+    text: `${greeting(b)},\n\n${stripTags(intro)}\n${openSteps.map((s) => `- ${s}`).join("\n")}${wifi.needed ? `\n\n${stripTags(wifiText(sie, wifi))}` : ""}\n\nZugangscode: ${loginCode(b)}${url ? `\n${url}` : ""}${vbOffer ? `\n\nNeu: ${vbPitchTitle(sie)} – ${vbPitchText(sie)}${vbOffer.tryUrl ? ` Kurz ausprobieren: ${vbOffer.tryUrl}` : ""}\n${euro2(vbOffer.price)} statt ${euro2(vbOffer.list)}, im Kundenportal dazubuchbar.` : ""}${recs.length ? `\n\nNoch verfügbar:\n${recs.map((r) => `- ${r.name}: ${r.priceLabel}`).join("\n")}` : ""}\n\n${BRAND}`,
   };
 }
 
@@ -407,15 +408,15 @@ function wifiBlock(sie: boolean, w: WifiState): string {
   return `<div style="margin-top:18px;padding:16px;border-radius:12px;background:${ok ? "#f1f8f3" : "#fbf8f1"};border:1px solid ${ok ? "#cfe6d6" : "#ebdab3"};font-size:14px;line-height:1.6">${wifiText(sie, w)}</div>`;
 }
 
-/** Erinnerungsmail: kurzer Hinweis „Jedes Handy wird zur KI-Fotobox“ – mit Ausprobier-Link (ohne Login). */
+/** Erinnerungsmail: kurzer Hinweis auf VisionBooth (Gästefotos per QR-Code) – mit Ausprobier-Link (ohne Login). */
 function vbOfferBlock(sie: boolean, o: { price: number; list: number; promo?: string; tryUrl?: string }): string {
   const btn = o.tryUrl
     ? `<div style="margin-top:14px"><a href="${esc(o.tryUrl)}" style="display:inline-block;padding:11px 20px;border-radius:999px;background:#d9b264;color:#1a1408;text-decoration:none;font-weight:700;font-size:14px">📸 Kurz am Handy ausprobieren</a></div>`
     : "";
   return `<div style="margin-top:22px;padding:18px;border-radius:14px;background:#0d0d10;color:#f3eee5">
 <div style="font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#dcb56a;font-weight:600">${esc(o.promo ?? "Neu · nur für Kunden")}</div>
-<div style="margin-top:6px;font-family:Georgia,serif;font-size:19px;color:#ffffff">Jedes Handy wird zur KI&#8209;Fotobox</div>
-<p style="margin:6px 0 0;font-size:14px;line-height:1.55;color:rgba(243,238,229,.8)">${sie ? "Ihre Gäste fotografieren mit dem eigenen Handy – mit Ihrem Rahmen und KI-Verwandlungen." : "Eure Gäste fotografieren mit dem eigenen Handy – mit eurem Rahmen und KI-Verwandlungen."}</p>
+<div style="margin-top:6px;font-family:Georgia,serif;font-size:19px;color:#ffffff">${vbPitchTitle(sie)}</div>
+<p style="margin:6px 0 0;font-size:14px;line-height:1.55;color:rgba(243,238,229,.8)">${vbPitchText(sie)}</p>
 ${btn}
 <p style="margin:12px 0 0;font-size:13px;color:rgba(243,238,229,.6)">${sie ? "Gefällt es Ihnen?" : "Gefällt's euch?"} <strong style="color:#f0d595">${esc(euro2(o.price))}</strong> statt <span style="text-decoration:line-through">${esc(euro2(o.list))}</span> – im Kundenportal dazubuchbar.</p>
 </div>`;

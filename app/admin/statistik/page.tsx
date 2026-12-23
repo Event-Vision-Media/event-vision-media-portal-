@@ -583,7 +583,7 @@ export default async function AdminStatsPage(props: { searchParams: Promise<{ ze
               <div>
                 <p className="text-sm font-medium text-anthracite-700">Upsell im Kundenportal</p>
                 <ul className="mt-2 space-y-1.5 text-sm">
-                  <li className="flex justify-between gap-3"><span className="text-anthracite-600">Karte „Jeder Gast wird zur Fotobox“ gesehen</span><span className="tabular-nums font-medium text-anthracite-800">{vbCount("vb_upsell_gesehen")}</span></li>
+                  <li className="flex justify-between gap-3"><span className="text-anthracite-600">VisionBooth-Karte gesehen</span><span className="tabular-nums font-medium text-anthracite-800">{vbCount("vb_upsell_gesehen")}</span></li>
                   <li className="flex justify-between gap-3"><span className="text-anthracite-600">Dazugebucht</span><span className="tabular-nums font-medium text-anthracite-800">{vbAddons ?? 0}</span></li>
                 </ul>
                 <p className="mt-1 text-[11px] text-anthracite-400">„Gesehen“ zählt jedes Öffnen des Kundenbereichs mit Angebot, auch wiederholt.</p>
