@@ -38,6 +38,8 @@ export function OfferForm({
   current?: OfferCurrent;
   onDone: () => void;
 }) {
+  /** Getauschte Varianten: bisherige Paket-ID → neue Paket-ID */
+  const [swaps, setSwaps] = useState<Record<string, string>>({});
   const [addPackages, setAddPackages] = useState<string[]>([]);
   const [addExtras, setAddExtras] = useState<string[]>([]);
   const [combo, setCombo] = useState(Boolean(current?.combo));
@@ -62,7 +64,20 @@ export function OfferForm({
   const addedPk = addPackages.map((id) => PACKAGES.find((p) => p.id === id)!).filter(Boolean);
   const products = [...(current?.packages ?? []).map((p) => p.product), ...addedPk.map((p) => p.product)];
   const allExtraIds = [...(current?.extraIds ?? []), ...addExtras];
-  const bundled = includedExtraIds({ packages: [...(current?.packages ?? []), ...addedPk] });
+  const bookedPk = (current?.packages ?? []).map((p) => ({ ...p, id: swaps[p.id] ?? p.id }));
+  const bundled = includedExtraIds({ packages: [...bookedPk, ...addedPk] });
+  // Andere Varianten desselben Geräts, z. B. Magic Mirror Gold → Modern
+  const swapRows = (current?.packages ?? []).flatMap((p) => {
+    const now = PACKAGES.find((x) => x.id === p.id);
+    const options = PACKAGES.filter((x) => x.product === p.product && (x.id === p.id || !x.businessOnly || current!.business));
+    return now && options.length > 1 ? [{ now, options }] : [];
+  });
+  const swapPackages = Object.entries(swaps).map(([from, to]) => ({ from, to }));
+  const swapDiff = swapPackages.reduce((s, x) => s + (PACKAGES.find((p) => p.id === x.to)?.price ?? 0) - (PACKAGES.find((p) => p.id === x.from)?.price ?? 0), 0);
+  // Firmen-Komplettpaket getauscht: enthaltene Leistungen fallen weg – im Formular darauf hinweisen
+  const lostExtras = Array.from(includedExtraIds({ packages: current?.packages ?? [] }))
+    .filter((id) => !bundled.has(id) && !allExtraIds.includes(id))
+    .map((id) => EXTRAS.find((e) => e.id === id)?.name ?? id);
   const pkgChoices = current
     ? PACKAGES.filter((p) => !products.includes(p.product) && (!p.businessOnly || current.business))
     : [];
@@ -81,18 +96,19 @@ export function OfferForm({
   const comboOn = combo && canCombo;
   const comboPrice = EXTRAS.find((e) => e.id === COMBO_EXTRA_ID)?.price ?? 49;
   const audioNoDelivery = products.includes("audio") && (products.includes("spiegel") || products.includes("fotobox")) && !allExtraIds.includes(COMBO_EXTRA_ID);
-  const payload = { message, lines: valid, days, addPackages, addExtras, combo: comboOn };
+  const payload = { message, lines: valid, days, swapPackages, addPackages, addExtras, combo: comboOn };
 
   // Schätzung sofort, genauer Preis vom Server (Fahrt/Abholung, Pakete, Kombi)
   const estimate = Math.max(
     0,
     baseTotal +
+      swapDiff +
       valid.reduce((s, r) => s + toNum(r.amount), 0) +
       addedPk.reduce((s, p) => s + p.price, 0) +
       addExtras.reduce((s, id) => s + (EXTRAS.find((e) => e.id === id)?.price ?? 0), 0) -
       (comboOn && !current?.combo ? comboPrice : 0)
   );
-  const changed = addPackages.length > 0 || addExtras.length > 0 || comboOn !== Boolean(current?.combo);
+  const changed = swapPackages.length > 0 || addPackages.length > 0 || addExtras.length > 0 || comboOn !== Boolean(current?.combo);
   const linesKey = JSON.stringify(valid);
   useEffect(() => {
     if (!changed) {
@@ -101,7 +117,7 @@ export function OfferForm({
     }
     let alive = true;
     const t = setTimeout(async () => {
-      const r = await quoteOffer(bookingId, { message: "", lines: valid, days, addPackages, addExtras, combo: comboOn });
+      const r = await quoteOffer(bookingId, { message: "", lines: valid, days, swapPackages, addPackages, addExtras, combo: comboOn });
       if (alive) setQuote(r);
     }, 250);
     return () => {
@@ -109,7 +125,7 @@ export function OfferForm({
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookingId, addPackages.join(), addExtras.join(), comboOn, linesKey, changed]);
+  }, [bookingId, JSON.stringify(swaps), addPackages.join(), addExtras.join(), comboOn, linesKey, changed]);
   const total = changed && quote?.total != null ? quote.total : estimate;
   const fromPrice = changed && quote?.isFromPrice != null ? quote.isFromPrice : isFromPrice;
 
@@ -186,6 +202,41 @@ export function OfferForm({
           placeholder="z. B. Gern! Eine Verlängerung um 2 Stunden ist möglich – die habe ich dir unten mit eingerechnet. Die Lieferung nach Köln ist ebenfalls kein Problem."
         />
       </div>
+
+      {swapRows.length > 0 && (
+        <div className="space-y-2 rounded-lg bg-white p-3">
+          <p className="text-sm font-medium text-anthracite-700">
+            Variante ändern <span className="font-normal text-anthracite-400">(optional – ersetzt das gebuchte Paket, Preis wird neu berechnet)</span>
+          </p>
+          {swapRows.map(({ now, options }) => (
+            <label key={now.id} className="block text-sm">
+              <span className="mb-1 block text-xs text-anthracite-500">{PRODUCT_LABELS[now.product]}</span>
+              <select
+                value={swaps[now.id] ?? now.id}
+                onChange={(e) => {
+                  const next = { ...swaps };
+                  if (e.target.value === now.id) delete next[now.id];
+                  else next[now.id] = e.target.value;
+                  setSwaps(next);
+                }}
+                className="input-field w-full text-sm"
+              >
+                {options.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} – {eur(p.price)}{p.id === now.id ? " (gebucht)" : ""}
+                  </option>
+                ))}
+              </select>
+              {swaps[now.id] && (
+                <span className="mt-1 block rounded-lg bg-emerald-50 px-3 py-1.5 text-emerald-900">
+                  {now.name} → <strong>{PACKAGES.find((p) => p.id === swaps[now.id])?.name}</strong>
+                </span>
+              )}
+            </label>
+          ))}
+          {lostExtras.length > 0 && <p className="rounded-lg bg-gold-50 px-3 py-2 text-xs text-gold-800">Dann nicht mehr enthalten: {lostExtras.join(", ")}. Bei Bedarf unten einzeln dazubuchen.</p>}
+        </div>
+      )}
 
       {current && (
         <div className="space-y-3 rounded-lg bg-white p-3">

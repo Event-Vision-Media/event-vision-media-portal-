@@ -7,6 +7,7 @@ type OfferFormInput = {
   message: string;
   lines: { label: string; amount: string | number }[];
   days: number;
+  swapPackages?: { from: string; to: string }[];
   addPackages?: string[];
   addExtras?: string[];
   combo?: boolean;

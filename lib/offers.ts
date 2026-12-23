@@ -105,6 +105,8 @@ export interface OfferInput {
   message: string;
   lines: OfferLineInput[];
   days: number;
+  /** Gebuchtes Paket gegen eine andere Variante desselben Geräts tauschen (z. B. Spiegel Gold → Modern) */
+  swapPackages?: { from: string; to: string }[];
   /** Geräte-Pakete, die mit dem Angebot dazukommen (z. B. Audiogästebuch) */
   addPackages?: string[];
   /** Extras, die mit dem Angebot dazukommen (z. B. Lieferung Audiogästebuch) */
@@ -119,6 +121,9 @@ export function cleanOfferInput(raw: any): OfferInput {
     message: String(raw?.message ?? ""),
     lines: cleanLines(raw?.lines),
     days: Number(raw?.days),
+    swapPackages: Array.isArray(raw?.swapPackages)
+      ? raw.swapPackages.slice(0, 8).map((s: any) => ({ from: String(s?.from ?? "").slice(0, 40), to: String(s?.to ?? "").slice(0, 40) })).filter((s: { from: string; to: string }) => s.from && s.to && s.from !== s.to)
+      : [],
     addPackages: ids(raw?.addPackages),
     addExtras: ids(raw?.addExtras),
     combo: Boolean(raw?.combo),
@@ -126,10 +131,10 @@ export function cleanOfferInput(raw: any): OfferInput {
 }
 
 /**
- * Neue Positionen der Anfrage laut Angebot: Geräte/Extras dazu (neu berechnet wie im Kundenportal),
+ * Neue Positionen der Anfrage laut Angebot: Variante getauscht, Geräte/Extras dazu (neu berechnet wie im Kundenportal),
  * Kombi-Vorteil und freie Positionen. Speichert nichts.
  */
-export async function buildOfferItems(b: any, input: OfferInput): Promise<{ error?: string; items?: any; total?: number; isFromPrice?: boolean; added: string[] }> {
+export async function buildOfferItems(b: any, input: OfferInput): Promise<{ error?: string; items?: any; total?: number; isFromPrice?: boolean; added: string[]; swapped: string[] }> {
   const items = b.inquiry_items ?? {};
   const business = b.customer_type === "business";
   const curPk: { id: string; product: string }[] = items.packages ?? [];
@@ -141,15 +146,28 @@ export async function buildOfferItems(b: any, input: OfferInput): Promise<{ erro
     .filter((p): p is (typeof PACKAGES)[number] => Boolean(p) && !curProducts.has(p!.product) && (!p!.businessOnly || business));
   const addEx = Array.from(new Set(input.addExtras ?? [])).filter((id) => EXTRAS.some((e) => e.id === id) && !curExtraIds.includes(id));
   const added: string[] = [];
+  const swapped: string[] = [];
+
+  // Variante tauschen: nur innerhalb desselben Geräts
+  const swapTo = new Map<string, (typeof PACKAGES)[number]>();
+  for (const s of input.swapPackages ?? []) {
+    const old = curPk.find((p) => p.id === s.from);
+    const next = PACKAGES.find((p) => p.id === s.to);
+    if (!old || !next || next.product !== old.product || (next.businessOnly && !business)) return { error: "Diese Variante passt nicht zu dieser Buchung.", added, swapped };
+    swapTo.set(old.id, next);
+    swapped.push(`${PACKAGES.find((p) => p.id === old.id)?.name ?? old.id} → ${next.name}`);
+  }
 
   let base = items;
-  if (addPk.length || addEx.length) {
+  if (addPk.length || addEx.length || swapTo.size) {
     const days = items.days ?? b.event_days ?? 1;
-    if (addPk.length) {
-      const { available, busy } = await checkDeviceAvailability(addPk.map((p) => p.product), b.event_date, days, b.id, addPk.map((p) => p.id));
-      if (!available) return { error: `Am Termin schon vergeben: ${busy.map((k) => PRODUCT_LABELS[k]).join(", ")}.`, added };
+    // Auch beim Tausch prüfen: andere Varianten können mehr Tage belegen (z. B. LOVE zur Selbstabholung)
+    const checkPk = [...Array.from(swapTo.values()), ...addPk];
+    if (checkPk.length) {
+      const { available, busy } = await checkDeviceAvailability(checkPk.map((p) => p.product), b.event_date, days, b.id, checkPk.map((p) => p.id));
+      if (!available) return { error: `Am Termin schon vergeben: ${busy.map((k) => PRODUCT_LABELS[k]).join(", ")}.`, added, swapped };
     }
-    const pkIds = [...curPk.map((p) => p.id), ...addPk.map((p) => p.id)];
+    const pkIds = [...curPk.map((p) => swapTo.get(p.id)?.id ?? p.id), ...addPk.map((p) => p.id)];
     const exIds = [...curExtraIds, ...addEx];
     const newPk = pkIds.map((id) => PACKAGES.find((p) => p.id === id)!).filter(Boolean);
     const delivered = hasDelivery(newPk, exIds);
@@ -163,7 +181,7 @@ export async function buildOfferItems(b: any, input: OfferInput): Promise<{ erro
       ...addPk.filter((p) => !repriced.packages.some((x: { id: string }) => x.id === p.id)).map((p) => p.name),
       ...addEx.filter((id) => !repriced.extras.some((x: { id: string }) => x.id === id)).map((id) => EXTRAS.find((e) => e.id === id)?.name ?? id),
     ];
-    if (missing.length) return { error: `Passt nicht zu dieser Buchung: ${missing.join(", ")}.`, added };
+    if (missing.length) return { error: `Passt nicht zu dieser Buchung: ${missing.join(", ")}.`, added, swapped };
     base = { ...items, ...repriced, pickup, travel };
     added.push(...addPk.map((p) => `${p.name} (${formatEuro(p.price)})`), ...addEx.map((id) => EXTRAS.find((e) => e.id === id)!.name));
   }
@@ -171,10 +189,10 @@ export async function buildOfferItems(b: any, input: OfferInput): Promise<{ erro
   const products = (base.packages ?? []).map((p: { product: string }) => p.product);
   const extraIds = (base.extras ?? []).map((e: { id: string }) => e.id);
   const combo = Boolean(input.combo) && comboEligible(products, extraIds);
-  if (input.combo && !combo) return { error: "Kombi-Vorteil geht nur mit Fotospiegel/Fotobox + Audiogästebuch mit Lieferung.", added };
+  if (input.combo && !combo) return { error: "Kombi-Vorteil geht nur mit Fotospiegel/Fotobox + Audiogästebuch mit Lieferung.", added, swapped };
   const offerTerms = { ...(base.offer ?? {}), lines: input.lines, comboExtraIds: combo ? [COMBO_EXTRA_ID] : [] };
   const priced = applyOffer(base, offerTerms);
-  return { items: { ...priced, offer: offerTerms }, total: priced.total, isFromPrice: Boolean(priced.isFromPrice), added };
+  return { items: { ...priced, offer: offerTerms }, total: priced.total, isFromPrice: Boolean(priced.isFromPrice), added, swapped };
 }
 
 /** Admin: Live-Gesamtpreis im Angebots-Formular (speichert nichts). */
@@ -235,7 +253,7 @@ export async function createOffer(
   await logActivity(
     bookingId,
     "angebot_gesendet",
-    `Angebot${version > 1 ? ` (Version ${version})` : ""} gesendet – gültig bis ${formatDateGerman(validUntil)}${built.added.length ? ` – neu dazu: ${built.added.join(", ")}` : ""}${items.offer?.comboExtraIds?.length ? " – Kombi-Vorteil: Lieferung Audiogästebuch gratis" : ""}${r.sent ? ` – 📧 an ${b.email}` : " (keine E-Mail verschickt)"}`
+    `Angebot${version > 1 ? ` (Version ${version})` : ""} gesendet – gültig bis ${formatDateGerman(validUntil)}${built.swapped.length ? ` – geändert: ${built.swapped.join(", ")}` : ""}${built.added.length ? ` – neu dazu: ${built.added.join(", ")}` : ""}${items.offer?.comboExtraIds?.length ? " – Kombi-Vorteil: Lieferung Audiogästebuch gratis" : ""}${r.sent ? ` – 📧 an ${b.email}` : " (keine E-Mail verschickt)"}`
   );
   revalidate();
   return { mailSent: r.sent, url };
