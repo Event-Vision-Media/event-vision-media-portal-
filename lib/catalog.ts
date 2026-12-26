@@ -17,8 +17,12 @@ export interface CatalogPackage {
   product: DeviceKey;
   name: string;
   price: number;
-  /** Nur für Businesskunden wählbar (Firmen-Komplettpakete). */
+  /** Nur für Businesskunden wählbar (Firmenpakete Business und Premium). */
   businessOnly?: boolean;
+  /** Stufe des Firmenpakets – Upgrades bleiben innerhalb derselben Stufe. */
+  tier?: string;
+  /** Wird nicht mehr angeboten, gilt aber für bestehende Buchungen weiter (früheres Firmen-Komplett). */
+  retired?: boolean;
   /** Extras, die im Paketpreis bereits enthalten sind. */
   bundle?: string[];
 }
@@ -46,10 +50,13 @@ export interface CatalogExtra {
 /** VisionBooth als Extra in Anfrage/Angebot (Privat bzw. Firma) – wird bei der Bestätigung automatisch angelegt. */
 export const VB_EXTRA_IDS = ["visionbooth", "visionbooth-firma"] as const;
 
-/** Steckt die VisionBooth als Extra in den Buchungspositionen? Dann mit Preis, sonst null. */
-export function vbExtraIn(items: { extras?: { id: string; price: number }[] } | null | undefined): { id: string; price: number } | null {
-  const e = (items?.extras ?? []).find((x) => (VB_EXTRA_IDS as readonly string[]).includes(x.id));
-  return e ? { id: e.id, price: Number(e.price) || 0 } : null;
+/** Steckt die VisionBooth in der Buchung – als Extra oder im Paket (Premium)? Dann mit Preis (im Paket: 0 €), sonst null. */
+export function vbExtraIn(items: { packages?: { id: string }[]; extras?: { id: string; price: number }[] } | null | undefined): { id: string; price: number; inPackage?: boolean } | null {
+  const isVb = (id: string) => (VB_EXTRA_IDS as readonly string[]).includes(id);
+  const e = (items?.extras ?? []).find((x) => isVb(x.id));
+  if (e) return { id: e.id, price: Number(e.price) || 0 };
+  const bundled = Array.from(includedExtraIds(items)).find(isVb);
+  return bundled ? { id: bundled, price: 0, inPackage: true } : null;
 }
 
 export const PRODUCT_LABELS: Record<DeviceKey, string> = {
@@ -90,7 +97,20 @@ export const PACKAGES: CatalogPackage[] = catalogData.packages.map((p) => ({
   price: p.price,
   businessOnly: "businessOnly" in p ? Boolean(p.businessOnly) : undefined,
   bundle: "bundle" in p ? (p.bundle as string[]) : undefined,
+  tier: "tier" in p ? String(p.tier) : undefined,
+  retired: "retired" in p ? Boolean(p.retired) : undefined,
 }));
+
+/** Preis, nach dem Folgetage berechnet werden: bei den Firmenpaketen Business/Premium das Grundpaket, sonst der Paketpreis. */
+function dayPrice(id: string, price: number): number {
+  return PACKAGES.find((p) => p.id === id)?.tier ? PACKAGES.find((p) => p.id === basePackageId(id))?.price ?? price : price;
+}
+
+/** Grundpaket ohne Firmenleistungen, z. B. „Fotobox Premium“ → fotobox-komplett. */
+export function basePackageId(id: string): string {
+  const p = catalogData.packages.find((x) => x.id === id);
+  return p && "businessOnly" in p && p.businessOnly && "includes" in p && p.includes ? basePackageId(p.includes) : id;
+}
 
 /** IDs der Extras, die in den gebuchten Paketen enthalten sind (z. B. Betreuung im Firmen-Komplett). */
 export function includedExtraIds(items: { packages?: { id: string }[] } | null | undefined): Set<string> {
@@ -143,7 +163,8 @@ export function packageFeatures(id: string): string[] {
  */
 export const PACKAGE_UPGRADE_PERKS: Record<string, string[]> = {
   "spiegel-gold": ["Prunkvoller goldener Barock-Rahmen", "Der elegante Klassiker – unser Bestseller"],
-  "spiegel-gold-firma": ["Prunkvoller goldener Barock-Rahmen", "Der elegante Klassiker – unser Bestseller"],
+  "spiegel-gold-business": ["Prunkvoller goldener Barock-Rahmen", "Der elegante Klassiker – unser Bestseller"],
+  "spiegel-gold-premium": ["Prunkvoller goldener Barock-Rahmen", "Der elegante Klassiker – unser Bestseller"],
   "360-komfort": ["Lieferung, Auf- & Abbau durch uns", "Kurze Einweisung vor Ort"],
   "360-premium": ["Professionelles iPad mit Booth-Software", "Automatische Slow Motion & Effekte", "Sofort-Download per QR-Code"],
   "audio-komfort": ["Leuchtschild „Audio Guest Book“", "Gästebuch-Spiel: Wählscheibe mit witzigen Aufgaben per QR-Code"],
@@ -164,7 +185,7 @@ export function upgradeOffers(bookedPackageIds: string[]): UpgradeOffer[] {
     .map((id) => PACKAGES.find((p) => p.id === id))
     .filter((p): p is CatalogPackage => Boolean(p))
     .map((from) => {
-      const to = PACKAGES.filter((p) => p.product === from.product && p.price > from.price && Boolean(p.businessOnly) === Boolean(from.businessOnly))
+      const to = PACKAGES.filter((p) => p.product === from.product && p.price > from.price && !p.retired && !from.retired && Boolean(p.businessOnly) === Boolean(from.businessOnly) && p.tier === from.tier)
         .sort((x, y) => x.price - y.price)[0];
       return to ? { from, to, diff: to.price - from.price, perks: PACKAGE_UPGRADE_PERKS[to.id] ?? [] } : null;
     })
@@ -214,13 +235,15 @@ export function daysUntil(eventDate: string): number {
  * Beschreibt den Mehrtages-Aufschlag einer Auswahl, z. B.
  * { label: "+ 2 Folgetage (je −20 %)", amount: 718 } – oder null bei 1 Tag.
  */
-export function followupLine(items: { packages?: { price: number }[]; days?: number; packagesTotal?: number } | null | undefined) {
+export function followupLine(items: { packages?: { id?: string; price: number }[]; days?: number; packagesTotal?: number } | null | undefined) {
   const days = items?.days ?? 1;
   if (!items || days <= 1) return null;
   const base = (items.packages ?? []).reduce((sum, p) => sum + p.price, 0);
   const amount = (items.packagesTotal ?? base) - base;
   const n = days - 1;
-  return { label: `+ ${n} Folgetag${n > 1 ? "e" : ""} (je −${Math.round(FOLLOWUP_DISCOUNT * 100)} %)`, amount };
+  // Firmenpakete: Logo, Hintergrund & Co. sind einmal bezahlt, Folgetage kosten nur die Gerätemiete
+  const deviceOnly = (items.packages ?? []).some((p) => PACKAGES.find((x) => x.id === p.id)?.tier);
+  return { label: `+ ${n} Folgetag${n > 1 ? "e" : ""} (${deviceOnly ? "nur Gerätemiete, " : ""}je −${Math.round(FOLLOWUP_DISCOUNT * 100)} %)`, amount };
 }
 export const MAX_EVENT_DAYS = 6;
 
@@ -393,7 +416,9 @@ export function priceSelection(
 
   const safeDays = isBusiness ? Math.min(Math.max(1, Math.round(days) || 1), MAX_EVENT_DAYS) : 1;
   const base = packages.reduce((sum, p) => sum + p.price, 0);
-  const packagesTotal = Math.round(base * (1 + (safeDays - 1) * (1 - FOLLOWUP_DISCOUNT)));
+  // Folgetage: bei Firmenpaketen zählt nur das Gerät (Grundpaket) – der Aufpreis für Logo & Co. fällt einmal an
+  const dayBase = packages.reduce((sum, p) => sum + dayPrice(p.id, p.price), 0);
+  const packagesTotal = Math.round(base + dayBase * (safeDays - 1) * (1 - FOLLOWUP_DISCOUNT));
   const total = packagesTotal + extras.reduce((sum, e) => sum + e.price, 0);
 
   return { packages, extras, days: safeDays, packagesTotal, total, isFromPrice: extras.some((e) => e.from) };

@@ -36,5 +36,5 @@ export const SAMPLE_WEEKLY_PLAN: WeeklyPlan = {
     { code: "FB-2027-0060", title: "Muster GmbH", date: "2027-06-19", text: "Mietvertrag nicht unterschrieben" },
     { code: "FB-2027-0063", title: "Tom Beispiel", date: "2027-06-26", text: "Anfrage wartet auf deine Antwort" },
   ],
-  nextWeek: [{ date: "2027-06-19", title: "Muster GmbH", devices: "Firmen-Komplett Fotospiegel Modern", place: "Messe Essen" }],
+  nextWeek: [{ date: "2027-06-19", title: "Muster GmbH", devices: "Magic Mirror Modern Business", place: "Messe Essen" }],
 };

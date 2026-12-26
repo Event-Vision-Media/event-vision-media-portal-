@@ -44,7 +44,7 @@ export async function VbBookingCard({
           <VbSendManageLink eventId={e.id} email={e.contact_email} />
         </div>
       ) : (
-        <VbBookingCreateForm bookingId={booking.id} plan={addonPlanFor(firma)} occasion={guessOccasion(booking.occasion, firma)} hasEmail={Boolean(booking.email)} includedPrice={vbExtraIn(booking.inquiry_items)?.price ?? null} />
+        <VbBookingCreateForm bookingId={booking.id} plan={addonPlanFor(firma)} occasion={guessOccasion(booking.occasion, firma)} hasEmail={Boolean(booking.email)} includedPrice={vbExtraIn(booking.inquiry_items)?.price ?? null} inPackage={Boolean(vbExtraIn(booking.inquiry_items)?.inPackage)} />
       )}
     </Card>
   );

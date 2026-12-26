@@ -13,6 +13,7 @@ import {
   PRODUCT_LABELS,
   formatEuro,
   hasDelivery,
+  basePackageId,
   includedExtraIds,
   priceSelection,
   type DeviceKey,
@@ -53,7 +54,7 @@ export function PackageBookingForm() {
   const [cashAgreed, setCashAgreed] = useState(false);
   const biz = typ === "business";
 
-  const packagesFor = (d: DeviceKey) => catalogData.packages.filter((p) => p.product === d && (biz || !("businessOnly" in p && p.businessOnly)));
+  const packagesFor = (d: DeviceKey) => catalogData.packages.filter((p) => p.product === d && !("retired" in p && p.retired) && (biz || !("businessOnly" in p && p.businessOnly)));
   const packageIds = Object.values(chosen).filter(Boolean) as string[];
   const products = DEVICES.filter((d) => chosen[d]);
   const included = includedExtraIds({ packages: packageIds.map((id) => ({ id })) });
@@ -101,9 +102,7 @@ export function PackageBookingForm() {
       setChosen((c) =>
         Object.fromEntries(
           Object.entries(c).map(([d, id]) => {
-            const p = catalogData.packages.find((x) => x.id === id);
-            if (p && "businessOnly" in p && p.businessOnly) return [d, "includes" in p ? (p.includes as string) : undefined];
-            return [d, id];
+            return [d, id && basePackageId(id)];
           })
         )
       );

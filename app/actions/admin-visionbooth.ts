@@ -88,7 +88,7 @@ export async function createVbForBooking(bookingId: string, _prev: AdminActionRe
       bookingId,
       "vb_zusatz",
       inBooking
-        ? `📱 VisionBooth (${plan.label}) angelegt – von dir, Preis (${inBooking.price} €) steckt schon in der Buchung`
+        ? `📱 VisionBooth (${plan.label}) angelegt – von dir, ${inBooking.inPackage ? "im gebuchten Paket enthalten" : `Preis (${inBooking.price} €) steckt schon in der Buchung`}`
         : free
         ? `📱 VisionBooth (${plan.label}) geschenkt – von dir angelegt`
         : `📱 VisionBooth (${plan.label}, ${plan.price} €) zur Buchung hinzugefügt – von dir angelegt, wird mit dem Restbetrag abgerechnet`

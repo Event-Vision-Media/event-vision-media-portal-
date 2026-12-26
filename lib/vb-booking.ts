@@ -53,7 +53,7 @@ export async function ensureVbFromBooking(bookingId: string, opts: { quiet?: boo
   await logActivity(
     b.id,
     "vb_zusatz",
-    `📱 VisionBooth automatisch angelegt (${plan.label}, ${extra.price} € statt ${addonListPrice(plan.id)} € – steckt im Buchungspreis). Kunde richtet sie im Kundenportal ein.`
+    `📱 VisionBooth automatisch angelegt (${plan.label}, ${extra.inPackage ? "im Paket enthalten" : `${extra.price} € statt ${addonListPrice(plan.id)} € – steckt im Buchungspreis`}). Kunde richtet sie im Kundenportal ein.`
   );
   return "angelegt";
 }

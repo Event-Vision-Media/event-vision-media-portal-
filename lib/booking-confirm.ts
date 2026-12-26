@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/activity-log";
 import { checkDeviceAvailability } from "@/lib/inquiry-server";
 import { confirmationMail, portalInviteMail, sendEmail, type MailBooking } from "@/lib/email";
-import type { DeviceKey } from "@/lib/catalog";
+import { bundledExtraNames, type DeviceKey } from "@/lib/catalog";
 import { ensureVbFromBooking } from "@/lib/vb-booking";
 
 // Bestätigung einer Website-Anfrage – gemeinsam für den Admin-Knopf „Bestätigen“
@@ -31,6 +31,26 @@ export function toMailBooking(b: any): MailBooking {
     deposit_paid_at: b.deposit_paid_at ?? null,
     rest_payment_method: b.rest_payment_method ?? null,
   };
+}
+
+/**
+ * Im Paket enthaltene Extras (z. B. Hintergrund, WLAN-Router) stehen als „inklusive“ im Kundenportal.
+ * Beim Anlegen passiert das schon – hier fehlt es noch, wenn das Paket erst im Angebot getauscht wurde.
+ */
+async function syncBundledExtras(bookingId: string, items: any) {
+  const names = bundledExtraNames(items);
+  if (!names.length) return;
+  const supabase = createAdminClient();
+  const [{ data: extras }, { data: booked }] = await Promise.all([
+    supabase.from("extras").select("id").in("name", names),
+    supabase.from("booking_extras").select("extra_id, price").eq("booking_id", bookingId),
+  ]);
+  const have = new Map((booked ?? []).map((x) => [x.extra_id as string, Number(x.price)]));
+  const missing = (extras ?? []).filter((x) => !have.has(x.id));
+  const priced = (extras ?? []).filter((x) => (have.get(x.id) ?? 0) > 0).map((x) => x.id);
+  if (missing.length) await supabase.from("booking_extras").insert(missing.map((x) => ({ booking_id: bookingId, extra_id: x.id, variant_id: null, price: 0, added_by_admin: true })));
+  // Vorher einzeln gebucht, jetzt im Paket: kostet nichts mehr extra
+  if (priced.length) await supabase.from("booking_extras").update({ price: 0 }).eq("booking_id", bookingId).in("extra_id", priced);
 }
 
 export async function confirmBooking(
@@ -78,7 +98,8 @@ export async function confirmBooking(
   const how = opts.via === "angebot" ? "Angebot angenommen – automatisch bestätigt" : "Buchung bestätigt";
   await logActivity(bookingId, "anfrage_bestaetigt", `${how}${mailSent ? ` – 📧 ${b.contract_on_file ? "Portal-Zugang (Vertrag liegt vor)" : "Auftragsbestätigung mit Portal-Zugang"} an ${b.email}` : " (keine E-Mail verschickt)"}`);
   if (mailId) await logActivity(bookingId, "mail_bestaetigung", mailId);
-  // VisionBooth als Extra gebucht? Dann jetzt anlegen (erscheint im Kundenportal)
+  await syncBundledExtras(bookingId, b.inquiry_items).catch((e) => console.error("Paket-Extras nach Bestätigung:", e));
+  // VisionBooth als Extra oder im Paket gebucht? Dann jetzt anlegen (erscheint im Kundenportal)
   await ensureVbFromBooking(bookingId).catch((e) => console.error("VisionBooth nach Bestätigung:", e));
 
   revalidatePath("/admin/anfragen");

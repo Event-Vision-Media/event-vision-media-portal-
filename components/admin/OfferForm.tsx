@@ -73,17 +73,17 @@ export function OfferForm({
   // Andere Varianten desselben Geräts, z. B. Magic Mirror Gold → Modern
   const swapRows = (current?.packages ?? []).flatMap((p) => {
     const now = PACKAGES.find((x) => x.id === p.id);
-    const options = PACKAGES.filter((x) => x.product === p.product && (x.id === p.id || !x.businessOnly || current!.business));
+    const options = PACKAGES.filter((x) => x.product === p.product && (x.id === p.id || (!x.retired && (!x.businessOnly || current!.business))));
     return now && options.length > 1 ? [{ now, options }] : [];
   });
   const swapPackages = Object.entries(swaps).map(([from, to]) => ({ from, to }));
   const swapDiff = swapPackages.reduce((s, x) => s + (PACKAGES.find((p) => p.id === x.to)?.price ?? 0) - (PACKAGES.find((p) => p.id === x.from)?.price ?? 0), 0);
-  // Firmen-Komplettpaket getauscht: enthaltene Leistungen fallen weg – im Formular darauf hinweisen
+  // Firmenpaket getauscht: enthaltene Leistungen fallen weg – im Formular darauf hinweisen
   const lostExtras = Array.from(includedExtraIds({ packages: current?.packages ?? [] }))
     .filter((id) => !bundled.has(id) && !allExtraIds.includes(id))
     .map((id) => EXTRAS.find((e) => e.id === id)?.name ?? id);
   const pkgChoices = current
-    ? PACKAGES.filter((p) => !products.includes(p.product) && (!p.businessOnly || current.business))
+    ? PACKAGES.filter((p) => !products.includes(p.product) && !p.retired && (!p.businessOnly || current.business))
     : [];
   const extraChoices = current
     ? EXTRAS.filter(

@@ -96,6 +96,102 @@
       ]
     },
     {
+      "id": "spiegel-modern-business",
+      "product": "spiegel",
+      "name": "Magic Mirror Modern Business",
+      "short": "Magic Mirror Modern Business",
+      "sub": "mit Ihrem Logo, Hintergrund & WLAN-Router",
+      "price": 569,
+      "badge": null,
+      "businessOnly": true,
+      "tier": "business",
+      "bundle": [
+        "branding",
+        "hintergrund",
+        "wlan"
+      ],
+      "features": [
+        "Alles aus dem Paket „Magic Mirror Modern“",
+        "Corporate Branding: Ihr Logo auf Fotolayout & Startbildschirm",
+        "Hintergrundsystem 2,40 × 2,40 m",
+        "Mobiler WLAN-Router für den QR-Download"
+      ],
+      "includes": "spiegel-modern"
+    },
+    {
+      "id": "spiegel-modern-premium",
+      "product": "spiegel",
+      "name": "Magic Mirror Modern Premium",
+      "short": "Magic Mirror Modern Premium",
+      "sub": "Business plus Gästefotos per QR-Code",
+      "price": 669,
+      "badge": null,
+      "businessOnly": true,
+      "tier": "premium",
+      "bundle": [
+        "branding",
+        "hintergrund",
+        "wlan",
+        "visionbooth-firma"
+      ],
+      "features": [
+        "Alles aus dem Paket „Magic Mirror Modern Business“",
+        "Gästefotos per QR-Code (VisionBooth): Ihre Gäste fotografieren mit dem eigenen Handy, ohne App",
+        "Alle Handyfotos in einer Online-Galerie, mit Ihrem Logo im Rahmen",
+        "200 KI-Bilder – bis zu 3 pro Gast",
+        "Gäste-Link 7 Tage aktiv · Fotos 90 Tage abrufbar"
+      ],
+      "includes": "spiegel-modern-business"
+    },
+    {
+      "id": "spiegel-gold-business",
+      "product": "spiegel",
+      "name": "Magic Mirror Gold Business",
+      "short": "Magic Mirror Gold Business",
+      "sub": "mit Ihrem Logo, Hintergrund & WLAN-Router",
+      "price": 619,
+      "badge": null,
+      "businessOnly": true,
+      "tier": "business",
+      "bundle": [
+        "branding",
+        "hintergrund",
+        "wlan"
+      ],
+      "features": [
+        "Alles aus dem Paket „Magic Mirror Gold“",
+        "Corporate Branding: Ihr Logo auf Fotolayout & Startbildschirm",
+        "Hintergrundsystem 2,40 × 2,40 m",
+        "Mobiler WLAN-Router für den QR-Download"
+      ],
+      "includes": "spiegel-gold"
+    },
+    {
+      "id": "spiegel-gold-premium",
+      "product": "spiegel",
+      "name": "Magic Mirror Gold Premium",
+      "short": "Magic Mirror Gold Premium",
+      "sub": "Business plus Gästefotos per QR-Code",
+      "price": 719,
+      "badge": null,
+      "businessOnly": true,
+      "tier": "premium",
+      "bundle": [
+        "branding",
+        "hintergrund",
+        "wlan",
+        "visionbooth-firma"
+      ],
+      "features": [
+        "Alles aus dem Paket „Magic Mirror Gold Business“",
+        "Gästefotos per QR-Code (VisionBooth): Ihre Gäste fotografieren mit dem eigenen Handy, ohne App",
+        "Alle Handyfotos in einer Online-Galerie, mit Ihrem Logo im Rahmen",
+        "200 KI-Bilder – bis zu 3 pro Gast",
+        "Gäste-Link 7 Tage aktiv · Fotos 90 Tage abrufbar"
+      ],
+      "includes": "spiegel-gold-business"
+    },
+    {
       "id": "spiegel-modern-firma",
       "product": "spiegel",
       "name": "Firmen-Komplett Spiegel Modern",
@@ -119,7 +215,8 @@
         "Mobiler WLAN-Router für den QR-Download",
         "Ab der 6. Stunde je 59 € zubuchbar"
       ],
-      "includes": "spiegel-modern"
+      "includes": "spiegel-modern",
+      "retired": true
     },
     {
       "id": "spiegel-gold-firma",
@@ -145,7 +242,8 @@
         "Mobiler WLAN-Router für den QR-Download",
         "Ab der 6. Stunde je 59 € zubuchbar"
       ],
-      "includes": "spiegel-gold"
+      "includes": "spiegel-gold",
+      "retired": true
     },
     {
       "id": "fotobox-komplett",
@@ -165,6 +263,54 @@
         "Spiegelreflexkamera & Studioblitz",
         "Requisiten-Set inklusive"
       ]
+    },
+    {
+      "id": "fotobox-business",
+      "product": "fotobox",
+      "name": "Fotobox Business",
+      "short": "Fotobox Business",
+      "sub": "mit Ihrem Logo, Hintergrund & WLAN-Router",
+      "price": 469,
+      "badge": null,
+      "businessOnly": true,
+      "tier": "business",
+      "bundle": [
+        "branding",
+        "hintergrund",
+        "wlan"
+      ],
+      "features": [
+        "Alles aus dem Paket „Fotobox Digital & Print“",
+        "Corporate Branding: Ihr Logo auf Fotolayout & Startbildschirm",
+        "Hintergrundsystem 2,40 × 2,40 m",
+        "Mobiler WLAN-Router für den QR-Download"
+      ],
+      "includes": "fotobox-komplett"
+    },
+    {
+      "id": "fotobox-premium",
+      "product": "fotobox",
+      "name": "Fotobox Premium",
+      "short": "Fotobox Premium",
+      "sub": "Business plus Gästefotos per QR-Code",
+      "price": 569,
+      "badge": null,
+      "businessOnly": true,
+      "tier": "premium",
+      "bundle": [
+        "branding",
+        "hintergrund",
+        "wlan",
+        "visionbooth-firma"
+      ],
+      "features": [
+        "Alles aus dem Paket „Fotobox Business“",
+        "Gästefotos per QR-Code (VisionBooth): Ihre Gäste fotografieren mit dem eigenen Handy, ohne App",
+        "Alle Handyfotos in einer Online-Galerie, mit Ihrem Logo im Rahmen",
+        "200 KI-Bilder – bis zu 3 pro Gast",
+        "Gäste-Link 7 Tage aktiv · Fotos 90 Tage abrufbar"
+      ],
+      "includes": "fotobox-business"
     },
     {
       "id": "fotobox-firma",
@@ -190,7 +336,8 @@
         "Mobiler WLAN-Router für den QR-Download",
         "Ab der 6. Stunde je 59 € zubuchbar"
       ],
-      "includes": "fotobox-komplett"
+      "includes": "fotobox-komplett",
+      "retired": true
     },
     {
       "id": "360-self",

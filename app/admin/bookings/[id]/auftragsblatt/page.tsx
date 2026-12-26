@@ -5,7 +5,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildContractFor, getLatestContract } from "@/lib/contract-server";
 import { getPaymentSummary } from "@/lib/payments";
-import { bookingHandover, EXTRAS, HANDOVER_LABELS, PRODUCT_LABELS, staffFor, staffLabel } from "@/lib/catalog";
+import { bookingHandover, EXTRAS, HANDOVER_LABELS, includedExtraIds, PRODUCT_LABELS, staffFor, staffLabel } from "@/lib/catalog";
 import { formatCurrencyEUR, formatDateGerman, formatDateTimeGerman } from "@/lib/format";
 import { accessSummary, type Booking } from "@/lib/types";
 
@@ -85,6 +85,11 @@ export default async function AuftragsblattPage(props: { params: Promise<{ id: s
   };
   doc.devices.forEach((d) => add(PRODUCT_LABELS[d]));
   extras.forEach((e) => add(e.variant ? `${e.name} (${e.variant})` : e.name, e.name));
+  // Im Firmenpaket enthalten (Hintergrund, WLAN-Router) – auch wenn das Paket erst im Angebot getauscht wurde
+  includedExtraIds(items).forEach((x) => {
+    const e = EXTRAS.find((c) => c.id === x);
+    if (e && !NOT_PACKED_IDS.has(e.id) && !extras.some((y) => y.name === e.dbExtraName)) add(e.dbExtraName ?? e.name);
+  });
   (items?.extras ?? []).forEach((e) => {
     if (NOT_PACKED_IDS.has(e.id)) return;
     if (!extras.some((x) => x.name.toLowerCase() === e.name.toLowerCase())) add(e.name);
