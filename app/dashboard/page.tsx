@@ -1,3 +1,4 @@
+import { taxMode, taxNote, toGross, vatRows } from "@/lib/tax";
 import Link from "next/link";
 import { WIFI_EXTRA_NAME, wifiState } from "@/lib/wifi";
 import { requireBooking } from "@/lib/booking-session";
@@ -14,7 +15,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { bookingHasAudioGuestbook } from "@/lib/audio-guestbook";
 import { getAudioGreetingDeadline } from "@/lib/types";
-import { EXTRAS as CATALOG_EXTRAS, MIN_LEAD_DAYS, extraWasPrice, PACKAGES, bundledExtraNames, daysUntil, followupLine, freeExtraInfo, staffFor, upgradeOffers } from "@/lib/catalog";
+import { EXTRAS as CATALOG_EXTRAS, MIN_LEAD_DAYS, extraWasPrice, formatEuro, PACKAGES, bundledExtraNames, daysUntil, followupLine, freeExtraInfo, staffFor, upgradeOffers } from "@/lib/catalog";
 import { bookingDevices } from "@/lib/audience";
 import { checkDeviceAvailability } from "@/lib/inquiry-server";
 import { DeviceCrossSell, type CrossSellOffer } from "@/components/DeviceCrossSell";
@@ -266,7 +267,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="min-h-screen">
-      <GuestHeader bookingCode={booking.booking_code} />
+      <GuestHeader bookingCode={booking.booking_code} net={taxMode(booking) === "zzgl"} />
 
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         {contractMissing && (
@@ -848,7 +849,9 @@ function BookedItemsCard({
 }) {
   const items = booking.inquiry_items!;
   const laterSum = laterExtras.reduce((sum, e) => sum + e.price, 0);
-  const euro = (n: number) => `${n.toLocaleString("de-DE")} €`;
+  const euro = formatEuro;
+  const tax = taxMode(booking);
+  const sum = booking.total_price != null ? Number(booking.total_price) + laterSum : null;
   return (
     <Card className="animate-fade-in-up" style={{ animationDelay: "110ms" }}>
       <h2 className="font-serif text-lg font-semibold text-anthracite-800">
@@ -886,13 +889,19 @@ function BookedItemsCard({
             <span className="whitespace-nowrap">{euro(e.price)}</span>
           </div>
         ))}
-        {booking.total_price != null && (
+        {vatRows(tax, sum).map((v, i) => (
+          <div key={v.name} className={`flex justify-between gap-4 text-anthracite-500 ${i === 0 ? "mt-2 border-t border-anthracite-100 pt-3" : ""}`}>
+            <span>{v.name}</span>
+            <span className="whitespace-nowrap">{items.isFromPrice ? "ab " : ""}{euro(v.amount)}</span>
+          </div>
+        ))}
+        {sum != null && (
           <div className="mt-2 flex justify-between gap-4 border-t border-anthracite-100 pt-3 font-semibold text-anthracite-800">
             <span>Gesamt</span>
-            <span>{items.isFromPrice ? "ab " : ""}{euro(Number(booking.total_price) + laterSum)}</span>
+            <span>{items.isFromPrice ? "ab " : ""}{euro(toGross(tax, sum))}</span>
           </div>
         )}
-        <p className="pt-1 text-xs text-anthracite-400">Endpreis gemäß § 19 UStG ohne Umsatzsteuer.</p>
+        <p className="pt-1 text-xs text-anthracite-400">{taxNote(tax)}</p>
       </div>
     </Card>
   );

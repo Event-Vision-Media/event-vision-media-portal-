@@ -2,9 +2,12 @@ import "server-only";
 import { buildContractFor, getBankDetails, getLatestContract } from "@/lib/contract-server";
 import { afterEventDueDate, depositForBooking, fullPaymentTerms, isShortNotice, restDueDaysFor, SHORT_LAST_DAYS, shortNoticeLastDay, type BankDetails } from "@/lib/contract";
 import type { Booking } from "@/lib/types";
+import { taxMode, type TaxMode } from "@/lib/tax";
 
 
 export interface PaymentSummary {
+  /** Steuer: keine (bis 2026), enthalten oder zzgl. (Firmen ab 2027) – alle Beträge hier sind Zahlbeträge inkl. MwSt. */
+  tax: TaxMode;
   /** Aktueller Gesamtpreis inkl. im Portal zugebuchter Leistungen (null = kein Preis hinterlegt). */
   total: number | null;
   deposit: number | null;
@@ -68,6 +71,7 @@ export async function getPaymentSummary(booking: Booking): Promise<PaymentSummar
   const paidTotal = booking.rest_paid_amount != null ? Number(booking.rest_paid_amount) : null;
   const followUp = Boolean(booking.rest_paid_at) && paidTotal != null && total != null && total - paidTotal > 0.009;
   return {
+    tax: taxMode(booking),
     total,
     deposit,
     rest: followUp ? round(total! - paidTotal!) : total != null && deposit != null ? round(total - deposit) : null,

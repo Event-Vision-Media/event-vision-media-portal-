@@ -1,5 +1,6 @@
 "use client";
 
+import { useNetText } from "@/components/NetPrice";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { extendGallery } from "@/app/actions/gallery-extend";
@@ -21,6 +22,7 @@ export function VideoGalleryCard({
 }) {
   const t = (du: string, s: string) => (sie ? s : du);
   const router = useRouter();
+  const netText = useNetText();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const until = new Date(expiresAt).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
@@ -29,7 +31,7 @@ export function VideoGalleryCard({
 
   function extend(days: number, price: number) {
     setError(null);
-    if (!confirm(t(`Galerie um ${days} Tage verlängern für ${price} €? Der Betrag kommt zu deinem Restbetrag bzw. als Nachzahlung.`, `Galerie um ${days} Tage verlängern für ${price} €? Der Betrag kommt zu Ihrem Restbetrag bzw. als Nachzahlung.`))) return;
+    if (!confirm(t(`Galerie um ${days} Tage verlängern für ${price} €${netText(price)}? Der Betrag kommt zu deinem Restbetrag bzw. als Nachzahlung.`, `Galerie um ${days} Tage verlängern für ${price} €${netText(price)}? Der Betrag kommt zu Ihrem Restbetrag bzw. als Nachzahlung.`))) return;
     start(async () => {
       const r = await extendGallery(days);
       if (r.error) setError(r.error);

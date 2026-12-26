@@ -1,5 +1,6 @@
 "use client";
 
+import { NetHint } from "@/components/NetPrice";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { requestStaff } from "@/app/actions/upgrade";
@@ -117,6 +118,7 @@ export function StaffUpsellCard({
         <button type="button" onClick={send} disabled={pending} className="inline-flex rounded-xl bg-gradient-to-b from-gold-400 to-gold-600 px-5 py-3 text-sm font-medium text-white shadow-glow transition hover:from-gold-500 hover:to-gold-700 disabled:opacity-60">
           {pending ? "Wird gesendet…" : `Betreuung anfragen · ${euro(total)}`}
         </button>
+        <NetHint price={total} className="text-xs text-anthracite-500" />
         <span className="text-xs text-anthracite-400">Unverbindlich – wir bestätigen kurz.</span>
       </div>
       {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

@@ -4,7 +4,7 @@ import { VB_CONSENT_START, VB_LEGAL_VERSION } from "@/lib/vb-legal";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createCheckout, stripeReady, type VbOrder } from "@/lib/visionbooth-shop";
-import { defaultGames, getOccasion, getPlan, relevantGames, VB_PLANS, type VbGames } from "@/components/visionbooth/packages";
+import { defaultGames, getOccasion, getPlan, relevantGames, vbPayable, VB_PLANS, type VbGames } from "@/components/visionbooth/packages";
 import { templatesFor } from "@/components/visionbooth/templates";
 
 export interface VbShopResult {
@@ -56,7 +56,8 @@ export async function startVbCheckout(_prev: VbShopResult, formData: FormData): 
       name,
       email,
       company: str(formData, "company", 120) || null,
-      amount_cents: Math.round(plan.price * 100),
+      // Firmen-Pakete ab 2027 zzgl. 19 % MwSt. (nach Eventdatum)
+      amount_cents: Math.round(vbPayable(plan, plan.price, date) * 100),
       games,
       consents,
       // Design nur aus der Auswahl für diesen Anlass übernehmen, sonst Anlass-Vorlage

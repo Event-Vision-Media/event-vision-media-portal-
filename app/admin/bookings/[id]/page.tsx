@@ -1,3 +1,4 @@
+import { taxMode } from "@/lib/tax";
 import { bookingDevices } from "@/lib/audience";
 import { BACKDROP_EXTRA_NAME } from "@/lib/backdrop-server";
 import { premiumLayoutIncluded } from "@/lib/catalog";
@@ -424,6 +425,7 @@ export default async function AdminBookingDetailPage(props: {
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-anthracite-400">Sonderpreis / Nachlass</p>
                 <PriceAdjustForm
                   bookingId={booking.id}
+                  net={taxMode(booking) === "zzgl"}
                   total={booking.total_price != null ? Number(booking.total_price) : null}
                   adjustment={booking.inquiry_items?.offer?.adjustment ?? null}
                   locked={Boolean(contract)}
@@ -517,6 +519,7 @@ export default async function AdminBookingDetailPage(props: {
             <h2 className="font-serif text-lg font-semibold text-anthracite-800">Abrechnung</h2>
             <span className="flex-none font-serif text-xl font-semibold text-gold-700">
               {formatCurrencyEUR(totalToInvoice)}
+              {taxMode(booking) === "zzgl" && totalToInvoice > 0 && <span className="ml-1 text-xs font-normal text-anthracite-500">netto</span>}
             </span>
           </div>
           {totalToInvoice === 0 && vorabExtrasTotal === 0 ? (

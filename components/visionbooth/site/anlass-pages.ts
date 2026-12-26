@@ -179,7 +179,7 @@ export const ANLASS_PAGES: Record<AnlassSlug, AnlassPage> = {
       { q: "Können wir unser Firmenlogo verwenden?", a: "Ja. Im Business-Paket ladet ihr euer Logo hoch und wählt eure Farben – das Logo erscheint auf jedem Foto, Fotostreifen und jeder Story." },
       { q: "Wie viele Mitarbeitende können mitmachen?", a: "So viele, wie bei der Feier sind – jede Person nutzt das eigene Handy. Im Business-Paket sind 300 KI-Verwandlungen enthalten." },
       { q: "Was passiert mit den Fotos unserer Mitarbeitenden?", a: "Fotos erscheinen nur in Galerie und Foto-Wand, wenn die Person zustimmt. Nach Ablauf der Speicherzeit werden sie automatisch gelöscht." },
-      { q: "Was kostet die digitale Fotobox für die Firmenfeier?", a: "Das Business-Paket mit Logo, 300 KI-Verwandlungen und Team-Missionen gibt es ab 299 €. Für mehrtägige Messen gibt es das Messe-Paket." },
+      { q: "Was kostet die digitale Fotobox für die Firmenfeier?", a: "Das Business-Paket mit Logo, 300 KI-Verwandlungen und Team-Missionen gibt es ab 299 € zzgl. MwSt. Für mehrtägige Messen gibt es das Messe-Paket." },
     ],
   },
 

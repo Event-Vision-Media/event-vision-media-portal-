@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { vbBaseUrl } from "@/lib/visionbooth";
 import { provisionVbEvent } from "@/lib/visionbooth-provision";
-import { getOccasion, getPlan } from "@/components/visionbooth/packages";
+import { getOccasion, getPlan, vbTaxNote } from "@/components/visionbooth/packages";
 import { vbPromoForOrder } from "@/lib/vb-promo";
 import { issueVbInvoice, type VbBilling } from "@/lib/visionbooth-invoice";
 import { sendEmail, vbAdminAlertMail, vbAdminOrderMail } from "@/lib/email";
@@ -93,7 +93,7 @@ export async function createCheckout(order: VbOrder): Promise<string> {
     "line_items[0][price_data][currency]": "eur",
     "line_items[0][price_data][unit_amount]": String(unitCents),
     "line_items[0][price_data][product_data][name]": `VisionBooth ${plan.label}${promo ? ` – ${promo.label} −${promo.percent} %` : ""}`,
-    "line_items[0][price_data][product_data][description]": `${occ.label}${order.event_date ? ` am ${new Date(order.event_date).toLocaleDateString("de-DE")}` : ""} – ${plan.summary}`,
+    "line_items[0][price_data][product_data][description]": `${occ.label}${order.event_date ? ` am ${new Date(order.event_date).toLocaleDateString("de-DE")}` : ""} – ${plan.summary} · ${vbTaxNote(plan, order.event_date)}`,
     // Rabattcodes (z. B. 100 % für Testkunden) – werden im Stripe-Dashboard angelegt
     allow_promotion_codes: "true",
     success_url: `${base}/vb/buchen/danke?session_id={CHECKOUT_SESSION_ID}`,
@@ -163,7 +163,7 @@ export async function fulfillOrder(sessionId: string): Promise<{ order: VbOrder 
     sendMail: true,
     // Gratis-Testbuchung (100-%-Code): KI-Kontingent begrenzen – im Admin jederzeit erhöhbar
     ...(paidCents === 0 ? { aiLimitCap: FREE_AI_LIMIT } : {}),
-    order: { plan: getPlan(order.plan).label, price: paidCents / 100, listPrice: paidCents < order.amount_cents ? order.amount_cents / 100 : undefined, promo: promoName(order), orderNo: order.id.slice(0, 8).toUpperCase() },
+    order: { plan: getPlan(order.plan).label, price: paidCents / 100, listPrice: paidCents < order.amount_cents ? order.amount_cents / 100 : undefined, promo: promoName(order), tax: vbTaxNote(getPlan(order.plan), order.event_date), orderNo: order.id.slice(0, 8).toUpperCase() },
   });
   if ("error" in res) {
     await supabase.from("vb_orders").update({ status: "fehler" }).eq("id", order.id);

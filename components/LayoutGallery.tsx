@@ -1,5 +1,6 @@
 "use client";
 
+import { NetHint } from "@/components/NetPrice";
 import Image from "next/image";
 import { useState, useTransition } from "react";
 import { selectLayout, selectLayoutWithPersonalization } from "@/app/actions/booking";
@@ -294,7 +295,7 @@ export function LayoutGallery({
                   {t("Ihr habt", "Sie haben")} bereits <strong>{selectedLayout?.name ?? "ein anderes Layout"}</strong>{" "}
                   ausgewählt und dieses wird bereits individuell für {t("euch", "Sie")} vorbereitet. Ein
                   Wechsel zu <strong>{activeLayout.name}</strong> ist möglich, kostet aber
-                  einmalig <strong>{formatCurrencyEUR(SELECTION_SWITCH_FEE)}</strong> Aufpreis.
+                  einmalig <strong>{formatCurrencyEUR(SELECTION_SWITCH_FEE)}</strong><NetHint price={SELECTION_SWITCH_FEE} /> Aufpreis.
                 </p>
                 <p className="mt-2 text-sm text-anthracite-500">
                   Änderungswünsche zu {t("eurem", "Ihrem")} aktuellen Layout (z. B. Farben, Texte) sind dagegen

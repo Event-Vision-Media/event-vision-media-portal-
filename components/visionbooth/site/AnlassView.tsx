@@ -86,6 +86,7 @@ export function AnlassView({ page: p }: { page: AnlassPage }) {
           <Link href={book} className="vb-btn w-full rounded-full px-8 py-4 text-center text-[17px] font-bold sm:w-auto">
             Jetzt buchen – {p.plan === "business" ? "ab " : ""}
             {euro(vbPrice(plan.price))}
+            {plan.firma && <span className="font-normal"> zzgl. MwSt.</span>}
             {activeVbPromo() && <span className="ml-1.5 font-normal line-through opacity-60">{euro(plan.price)}</span>}
           </Link>
           <a href="/vb/demo" className="vb-glass w-full rounded-full px-8 py-4 text-center text-[16px] font-semibold sm:w-auto">

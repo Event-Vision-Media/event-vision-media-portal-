@@ -321,7 +321,7 @@ export function PackageBookingForm() {
           <span className="text-anthracite-600">Preis{priced.days > 1 ? ` für ${priced.days} Tage` : ""} (ohne Fahrtkosten)</span>
           <strong className="font-serif text-lg text-anthracite-800">{priced.isFromPrice ? "ab " : ""}{formatEuro(priced.total)}</strong>
         </div>
-        <p className="mt-1 text-xs text-anthracite-500">Fahrtkosten werden aus der Adresse berechnet. {confirmSilently ? "Die Buchung ist sofort bestätigt – den Portal-Zugang schickst du später selbst." : "Die Buchung erscheint unter „Anfragen“ – mit „Bestätigen“ bekommt der Kunde Zugang, Mietvertrag und Anzahlungsinfo."}</p>
+        <p className="mt-1 text-xs text-anthracite-500">{biz ? "Bei Events ab 2027 kommen 19 % MwSt. dazu. " : ""}Fahrtkosten werden aus der Adresse berechnet. {confirmSilently ? "Die Buchung ist sofort bestätigt – den Portal-Zugang schickst du später selbst." : "Die Buchung erscheint unter „Anfragen“ – mit „Bestätigen“ bekommt der Kunde Zugang, Mietvertrag und Anzahlungsinfo."}</p>
       </div>
 
       {error && <p className="text-red-700">{error}</p>}

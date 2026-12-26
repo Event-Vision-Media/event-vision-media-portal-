@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail, vbInvoiceMail } from "@/lib/email";
 import { INVOICE_BUCKET } from "@/lib/invoices";
 import { createLexwareDraft, createLexwareInvoice, lexwareEnabled, lexwareKeySet } from "@/lib/lexware";
-import { getOccasion, getPlan, VB_TAX } from "@/components/visionbooth/packages";
+import { getOccasion, getPlan, vbInvoiceTax } from "@/components/visionbooth/packages";
 
 // Rechnung für eine bezahlte VisionBooth-Online-Bestellung: in Lexware anlegen (festgeschrieben),
 // PDF ablegen und per E-Mail schicken. Läuft genau einmal pro Bestellung; Fehler werden am
@@ -57,7 +57,7 @@ export async function issueVbInvoice(orderId: string): Promise<{ ok: boolean; er
         description: `Digitale Fotobox für „${order.frame_text || order.title}“ – ${occ.label}${date ? ` am ${date}` : ""}. ${plan.summary}.`,
         grossAmount: amount,
       },
-      taxMode: VB_TAX,
+      taxMode: vbInvoiceTax(),
       remark: "Der Rechnungsbetrag wurde bereits online bezahlt. Vielen Dank!",
     });
     const path = `vb/${order.id}.pdf`;
@@ -91,7 +91,7 @@ export async function vbInvoiceDraftTest(): Promise<{ ok: boolean; error?: strin
       countryCode: "DE",
       serviceDate: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10),
       item: { name: `VisionBooth ${plan.label}`, description: `Digitale Fotobox für „Anna & Max“ – Hochzeit. ${plan.summary}.`, grossAmount: plan.price },
-      taxMode: VB_TAX,
+      taxMode: vbInvoiceTax(),
       remark: "Der Rechnungsbetrag wurde bereits online bezahlt. Vielen Dank!",
     });
     return { ok: true };

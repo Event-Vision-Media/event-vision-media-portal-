@@ -1,5 +1,6 @@
 "use server";
 
+import { taxMode, toGross } from "@/lib/tax";
 import { revalidatePath } from "next/cache";
 import { getCurrentBooking } from "@/lib/booking-session";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -61,7 +62,7 @@ export async function upgradePackage(fromId: string, toId: string): Promise<Upgr
     .eq("id", booking.id);
   if (error) return { error: "Das Upgrade konnte nicht gespeichert werden." };
 
-  const message = `Upgrade gebucht: ${offer.from.name} → ${offer.to.name} (+${formatEuro(offer.diff)}), neuer Gesamtpreis ${formatEuro(repriced.total)}`;
+  const message = `Upgrade gebucht: ${offer.from.name} → ${offer.to.name} (+${formatEuro(offer.diff)}), neuer Gesamtpreis ${formatEuro(toGross(taxMode(booking), repriced.total))}`;
   await logActivity(booking.id, "upgrade", message);
   if (process.env.ADMIN_EMAIL) {
     await sendEmail({
@@ -111,7 +112,7 @@ export async function addDevicePackage(packageId: string): Promise<UpgradeResult
     .eq("id", booking.id);
   if (error) return { error: "Das Gerät konnte nicht hinzugefügt werden." };
 
-  const message = `Gerät dazugebucht: ${pkg.name} (${formatEuro(pkg.price)}), neuer Gesamtpreis ${formatEuro(repriced.total)} – Lieferung, Aufbau und Ansprechpartner vor Ort abstimmen`;
+  const message = `Gerät dazugebucht: ${pkg.name} (${formatEuro(pkg.price)}), neuer Gesamtpreis ${formatEuro(toGross(taxMode(booking), repriced.total))} – Lieferung, Aufbau und Ansprechpartner vor Ort abstimmen`;
   await logActivity(booking.id, "geraet_dazu", message);
   if (process.env.ADMIN_EMAIL) {
     await sendEmail({
@@ -171,7 +172,7 @@ export async function deliveryQuote(key: string, pickup: string): Promise<Delive
   if ("error" in plan) return { error: plan.error };
   if ("contact" in plan) return { contact: true };
   const travelPrice = plan.travel.price ?? 0;
-  return { price: plan.upsell.price, travelPrice, km: plan.travel.km, newTotal: plan.repriced.total };
+  return { price: plan.upsell.price, travelPrice, km: plan.travel.km, newTotal: toGross(taxMode(booking), plan.repriced.total) };
 }
 
 /** Lieferung verbindlich dazubuchen – bzw. bei unklarer Entfernung: Wunsch an uns weitergeben. */
@@ -203,7 +204,7 @@ export async function bookDelivery(key: string, pickup: string): Promise<Upgrade
 
   const pickupText = plan.pickup === "abend" ? "Abholung am selben Abend bis 22 Uhr" : "Abholung am Folgetag";
   const travelText = plan.travel.price ? ` + Anfahrt ${formatEuro(plan.travel.price)} (ca. ${plan.travel.km} km)` : "";
-  const message = `Lieferung dazugebucht: ${plan.upsell.targetName} (+${formatEuro(plan.upsell.price)}${travelText}), ${pickupText}, neuer Gesamtpreis ${formatEuro(plan.repriced.total)}`;
+  const message = `Lieferung dazugebucht: ${plan.upsell.targetName} (+${formatEuro(plan.upsell.price)}${travelText}), ${pickupText}, neuer Gesamtpreis ${formatEuro(toGross(taxMode(booking), plan.repriced.total))}`;
   await logActivity(booking.id, "lieferung_dazu", message);
   if (process.env.ADMIN_EMAIL) {
     await sendEmail({

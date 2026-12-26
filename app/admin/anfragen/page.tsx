@@ -1,3 +1,6 @@
+import { grossTotal, taxMode, toGross } from "@/lib/tax";
+import { switchCustomerType } from "@/lib/customer-type";
+import { CustomerTypeSwitch } from "@/components/admin/CustomerTypeSwitch";
 import Link from "next/link";
 import { accessSummary } from "@/lib/types";
 import { pickupSummary, travelSummary } from "@/lib/catalog";
@@ -93,6 +96,7 @@ export default async function AdminInquiriesPage(props: { searchParams: Promise<
             const isOpen = b.lifecycle === "reserviert" || b.lifecycle === "anfrage";
             const offer = offers.get(b.id);
             const lines: { label: string; amount: number }[] = items.offer?.lines ?? [];
+            const tax = taxMode(b);
             const baseTotal = Number(b.total_price ?? 0) - lines.reduce((s, l) => s + Number(l.amount), 0);
             return (
               <Card key={b.id} className="space-y-4">
@@ -117,15 +121,27 @@ export default async function AdminInquiriesPage(props: { searchParams: Promise<
                           ? <Badge tone="gold">Vertrag unterschrieben</Badge>
                           : <Badge tone="neutral">Vertrag offen</Badge>)}
                     </div>
+                    {isOpen && b.inquiry_items?.packages?.length > 0 && (
+                      <div className="mt-1.5">
+                        <CustomerTypeSwitch
+                          bookingId={b.id}
+                          business={b.customer_type === "business"}
+                          company={b.company}
+                          now={grossTotal(b)}
+                          preview={switchCustomerType(b, b.customer_type === "business" ? "privat" : "business")}
+                          openOffer={offer?.status === "offen"}
+                        />
+                      </div>
+                    )}
                     <p className="mt-1 text-sm text-anthracite-500">
                       {b.booking_code} · eingegangen {formatDateTimeGerman(b.created_at)}
                     </p>
                   </div>
                   <div className="text-right">
                     <div className="font-serif text-2xl font-semibold text-anthracite-800">
-                      {b.total_price != null ? `${items.isFromPrice ? "ab " : ""}${formatEuro(Number(b.total_price))}` : "–"}
+                      {b.total_price != null ? `${items.isFromPrice ? "ab " : ""}${formatEuro(toGross(tax, Number(b.total_price)))}` : "–"}
                     </div>
-                    <div className="text-xs text-anthracite-400">{offer ? "laut Angebot" : "Richtpreis"}</div>
+                    <div className="text-xs text-anthracite-400">{offer ? "laut Angebot" : "Richtpreis"}{tax === "zzgl" ? ` · inkl. MwSt. (netto ${formatEuro(Number(b.total_price ?? 0))})` : tax === "enthalten" ? " · inkl. MwSt." : ""}</div>
                   </div>
                 </div>
 
@@ -185,7 +201,7 @@ export default async function AdminInquiriesPage(props: { searchParams: Promise<
                       bookingId={b.id}
                       hasEmail={Boolean(b.email)}
                       whatsapp={offer && offer.status === "offen" && waNumber(b.phone) ? { number: waNumber(b.phone), text: offerWhatsAppText(b, offer, { changed: offer.version > 1 }) } : null}
-                      offer={items.packages?.length ? { baseTotal, isFromPrice: Boolean(items.isFromPrice), lines, question: offer?.status === "aenderung" && offer.customer_note ? `Änderungswunsch: ${offer.customer_note}` : b.inquiry_message ?? null, sent: Boolean(offer), eventDate: b.event_date, current: { packages: (items.packages ?? []).map((p: any) => ({ id: p.id, product: p.product })), extraIds: (items.extras ?? []).map((e: any) => e.id), business: b.customer_type === "business", combo: Boolean(items.offer?.comboExtraIds?.length) } } : null}
+                      offer={items.packages?.length ? { baseTotal, net: tax === "zzgl", isFromPrice: Boolean(items.isFromPrice), lines, question: offer?.status === "aenderung" && offer.customer_note ? `Änderungswunsch: ${offer.customer_note}` : b.inquiry_message ?? null, sent: Boolean(offer), eventDate: b.event_date, current: { packages: (items.packages ?? []).map((p: any) => ({ id: p.id, product: p.product })), extraIds: (items.extras ?? []).map((e: any) => e.id), business: b.customer_type === "business", combo: Boolean(items.offer?.comboExtraIds?.length) } } : null}
                     />
                   ) : b.lifecycle === "abgelehnt" || b.lifecycle === "storniert" ? (
                     <BookingRowActions bookingId={b.id} />

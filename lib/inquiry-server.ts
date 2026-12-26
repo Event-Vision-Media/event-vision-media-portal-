@@ -1,4 +1,5 @@
 import "server-only";
+import { TAX_MARK } from "@/lib/tax";
 import { randomInt } from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { storeLayoutDraftFiles } from "@/lib/layout-drafts";
@@ -243,7 +244,7 @@ export async function createBookingFromInquiry(input: InquiryInput, opts: { viaA
         location: input.location,
         guest_count: input.guestCount,
         event_days: priced.days,
-        inquiry_items: { ...priced, duration: input.duration, shortNotice, access: input.access ?? null, pickup: delivered ? input.pickup ?? null : null, travel: delivered ? travel : null, source: input.source ?? null, offer: input.offer ?? null },
+        inquiry_items: { ...priced, duration: input.duration, shortNotice, access: input.access ?? null, pickup: delivered ? input.pickup ?? null : null, travel: delivered ? travel : null, source: input.source ?? null, offer: input.offer ?? null, tax: TAX_MARK },
         total_price: priced.total,
         inquiry_message: input.message,
         layout_draft: input.layoutDraft,
@@ -315,7 +316,7 @@ export async function createBookingFromInquiry(input: InquiryInput, opts: { viaA
     location: input.location,
     occasion: input.occasion,
     total_price: priced.total,
-    inquiry_items: priced,
+    inquiry_items: { ...priced, tax: TAX_MARK },
   };
 
   if (lifecycle === "reserviert") {

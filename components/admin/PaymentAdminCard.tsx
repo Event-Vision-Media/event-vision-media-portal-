@@ -38,7 +38,7 @@ export function PaymentAdminCard({
     <Card>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="font-serif text-lg font-semibold text-anthracite-800">Zahlungen</h2>
-        {p.total != null && <span className="font-serif text-xl font-semibold text-gold-700">{from}{formatCurrencyEUR(p.total)}</span>}
+        {p.total != null && <span className="font-serif text-xl font-semibold text-gold-700">{from}{formatCurrencyEUR(p.total)}{p.tax !== "keine" && <span className="ml-1 text-xs font-normal text-anthracite-500">inkl. MwSt.</span>}</span>}
       </div>
       {p.total == null ? (
         <p className="mb-4 text-sm text-anthracite-500">Für diese Buchung ist kein Preis hinterlegt – Beträge laut deiner Rechnung.</p>

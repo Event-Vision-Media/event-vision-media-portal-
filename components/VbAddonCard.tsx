@@ -1,5 +1,6 @@
 "use client";
 
+import { NetHint, useNetText } from "@/components/NetPrice";
 import { useEffect, useState, useTransition } from "react";
 import { vbTrack } from "@/components/visionbooth/site/vbTrack";
 import { useRouter } from "next/navigation";
@@ -54,6 +55,7 @@ export function VbAddonCard({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
+  const netText = useNetText();
   const t = (du: string, s: string) => (sie ? s : du);
   const picked = options.find((o) => o.id === choice)!;
   // „Später“: Karte rückt wieder nach unten (gemerkt im Browser)
@@ -106,7 +108,7 @@ export function VbAddonCard({
   function book() {
     setError(null);
     if (!firma && !startNow) return setError(t("Bitte bestätige kurz den sofortigen Start (Häkchen unten).", "Bitte bestätigen Sie kurz den sofortigen Start (Häkchen unten)."));
-    if (!confirm(`VisionBooth „${picked.title}“ für ${euro(picked.price)} dazubuchen? Der Betrag kommt zu ${t("deinem", "Ihrem")} Restbetrag bzw. als Nachzahlung.`)) return;
+    if (!confirm(`VisionBooth „${picked.title}“ für ${euro(picked.price)}${netText(picked.price)} dazubuchen? Der Betrag kommt zu ${t("deinem", "Ihrem")} Restbetrag bzw. als Nachzahlung.`)) return;
     start(async () => {
       const r = await bookVbAddon(choice, startNow);
       if (r.error) return setError(r.error);
@@ -191,6 +193,7 @@ export function VbAddonCard({
               {pending ? "Wird eingerichtet …" : `Für ${euro(picked.price)} verbindlich dazubuchen`}
             </button>
             <p className="text-center text-[11.5px] text-white/45">
+              <NetHint price={picked.price} className="mb-1 block" />
               {t("Keine Online-Zahlung – kommt einfach zu deinem Restbetrag.", "Keine Online-Zahlung – kommt zu Ihrem Restbetrag.")}{" "}
               <button type="button" onClick={() => setBuying(false)} className="underline underline-offset-2">Abbrechen</button>
             </p>

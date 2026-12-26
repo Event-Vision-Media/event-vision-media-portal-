@@ -29,6 +29,12 @@ export function ContractDocument({ doc, children }: { doc: ContractDoc; children
               <span className="whitespace-nowrap font-medium text-anthracite-800">{l.price}</span>
             </div>
           ))}
+          {doc.vatLines?.map((v, i) => (
+            <div key={v.name} className={`flex justify-between gap-4 text-anthracite-500 ${i === 0 ? "border-t border-anthracite-100 pt-2" : ""}`}>
+              <span>{v.name}</span>
+              <span className="whitespace-nowrap">{v.price}</span>
+            </div>
+          ))}
           <div className="flex justify-between gap-4 border-t border-anthracite-100 pt-2 font-semibold text-anthracite-800">
             <span>Gesamtpreis</span>
             <span className="whitespace-nowrap">{doc.total}</span>

@@ -97,9 +97,12 @@ export interface Booking {
     staff?: { start?: string | null; hours?: number; requestedExtra?: number } | null;
     /** Abweichungen laut schriftlichem Angebot (z. B. aus der Zeit vor dem Portal). */
     offer?: OfferTerms | null;
+    /** Steuer-Merker neuer Anfragen (lib/tax.ts): Firmen-Events ab 2027 zzgl. MwSt. Fehlt = Preis bleibt Endpreis. */
+    tax?: string | null;
     /** Individuell vereinbarte Zahlung (Admin): keine Anzahlung, Gesamtbetrag dueDays Tage vor der Veranstaltung – bzw. mit after: Rechnung nach der Veranstaltung, zahlbar in dueDays Tagen. */
     payment?: { full?: boolean; dueDays?: number; after?: boolean; deposit?: number; cash?: boolean } | null;
   } | null;
+  /** Summe der Positionen – bei neuen Firmen-Buchungen ab 2027 NETTO (zu zahlen: grossTotal aus lib/tax.ts). */
   total_price: number | null;
   inquiry_message: string | null;
   confirmed_at: string | null;

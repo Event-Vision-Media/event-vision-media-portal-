@@ -1,6 +1,7 @@
 import { vbPitchText, vbPitchTitle } from "@/lib/vb-pitch";
 import "server-only";
 import { WIFI_PRICE, type WifiState } from "@/lib/wifi";
+import { grossTotal, taxMode, taxNote, vatRows } from "@/lib/tax";
 import { extraFeatures, extraWasPrice, followupLine, formatEuro, freeExtraInfo, packageFeatures } from "@/lib/catalog";
 import { formatDateGerman } from "@/lib/format";
 import { logMail } from "@/lib/mail-log";
@@ -118,6 +119,8 @@ export interface MailBooking {
     isFromPrice?: boolean;
     days?: number;
     packagesTotal?: number;
+    /** Steuer-Merker (lib/tax.ts) */
+    tax?: string | null;
     payment?: { full?: boolean; dueDays?: number; after?: boolean; deposit?: number } | null;
   } | null;
   /** Anzahlung schon erhalten (z. B. Bestandsbuchung mit individueller Anzahlung) */
@@ -152,7 +155,11 @@ function itemsRows(b: MailBooking, opts: { features?: boolean } = {}): { html: s
         : { name: e.name, price: (e.from ? "ab " : "") + formatEuro(e.price), was: was ? formatEuro(was) : undefined, features: opts.features ? extraFeatures(e.id) : [] };
     }),
   ];
-  const total = b.total_price != null ? (b.inquiry_items?.isFromPrice ? "ab " : "") + formatEuro(Number(b.total_price)) : "–";
+  const from = b.inquiry_items?.isFromPrice ? "ab " : "";
+  const gross = grossTotal(b);
+  const total = gross != null ? from + formatEuro(gross) : "–";
+  // Neue Firmen-Buchungen ab 2027: Netto-Summe und MwSt. ausweisen
+  const vat = vatRows(taxMode(b), b.total_price != null ? Number(b.total_price) : null).map((v) => ({ name: v.name, price: from + formatEuro(v.amount) }));
   const html =
     items
       .map(
@@ -163,9 +170,9 @@ function itemsRows(b: MailBooking, opts: { features?: boolean } = {}): { html: s
             : "")
       )
       .join("") +
-
+    vat.map((v) => `<tr><td style="padding:4px 0;color:#6f7882">${esc(v.name)}</td><td style="padding:4px 0;text-align:right;color:#6f7882;white-space:nowrap">${esc(v.price)}</td></tr>`).join("") +
     `<tr><td style="padding:10px 0 0;border-top:1px solid #e4e6e8;font-weight:600">Gesamt</td><td style="padding:10px 0 0;border-top:1px solid #e4e6e8;text-align:right;font-weight:600;white-space:nowrap">${esc(total)}</td></tr>`;
-  const text = items.map((i) => `- ${i.name}: ${i.price}${i.features?.length ? `\n${i.features.map((f) => `    ✓ ${f}`).join("\n")}` : ""}`).join("\n") + `\nGesamt: ${total}`;
+  const text = items.map((i) => `- ${i.name}: ${i.price}${i.features?.length ? `\n${i.features.map((f) => `    ✓ ${f}`).join("\n")}` : ""}`).join("\n") + vat.map((v) => `\n${v.name}: ${v.price}`).join("") + `\nGesamt: ${total}`;
   return { html, text };
 }
 
@@ -209,7 +216,8 @@ ${b.location ? `<tr><td style="color:#6f7882;padding:3px 0">Location</td><td sty
 <table role="presentation" width="100%" style="font-size:14px;margin-top:12px">${itemsRows(b, opts).html}</table>`;
 }
 
-const TAX = "Alle Preise sind Endpreise. Gemäß § 19 UStG (Kleinunternehmerregelung) wird keine Umsatzsteuer berechnet.";
+/** Steuerhinweis passend zum Event-Datum und Kundentyp */
+const tax = (b: MailBooking) => taxNote(taxMode(b));
 
 /**
  * Sofort nach der Anfrage, wenn der Termin frei ist: Termin ist vorgemerkt,
@@ -241,16 +249,16 @@ export function reservationMail(b: MailBooking) {
 <p style="line-height:1.6">${t.next}</p>
 ${details(b)}
 <p style="margin-top:18px;line-height:1.6">${t.call}</p>
-<p style="margin-top:12px;color:#6f7882;font-size:13px;line-height:1.6">${note} ${TAX}</p>`
+<p style="margin-top:12px;color:#6f7882;font-size:13px;line-height:1.6">${note} ${tax(b)}</p>`
     ),
-    text: `${greeting(b)},\n\n${stripTags(t.intro)}\n\n${stripTags(t.next)}\n\nAnfrage: ${b.booking_code}\nDatum: ${formatDateGerman(b.event_date)}\n${itemsRows(b).text}\n\n${t.call}\n\n${note} ${TAX}\n\n${BRAND}`,
+    text: `${greeting(b)},\n\n${stripTags(t.intro)}\n\n${stripTags(t.next)}\n\nAnfrage: ${b.booking_code}\nDatum: ${formatDateGerman(b.event_date)}\n${itemsRows(b).text}\n\n${t.call}\n\n${note} ${tax(b)}\n\n${BRAND}`,
   };
 }
 
 export function confirmationMail(b: MailBooking) {
   const url = portalUrl();
   const short = isShortNotice(b);
-  const noDeposit = b.total_price != null && depositForBooking(Number(b.total_price), b) === 0;
+  const noDeposit = b.total_price != null && depositForBooking(grossTotal(b)!, b) === 0;
   const cash = b.rest_payment_method === "bar" && b.customer_type !== "business";
   // Layout-Auswahl gibt es nur für Fotobox/Fotospiegel – nicht für 360°, Audiogästebuch, LOVE
   const photo = /spiegel|mirror|fotobox/i.test((b.inquiry_items?.packages ?? []).map((p) => p.name).join(" "));
@@ -273,9 +281,9 @@ export function confirmationMail(b: MailBooking) {
 <p style="line-height:1.6">${t.intro}</p>
 ${details(b)}${codeBox(b)}
 <p style="line-height:1.6">${t.next}</p>
-<p style="margin-top:18px;color:#6f7882;font-size:13px;line-height:1.6">${TAX}</p>`
+<p style="margin-top:18px;color:#6f7882;font-size:13px;line-height:1.6">${tax(b)}</p>`
     ),
-    text: `${greeting(b)},\n\n${t.intro}\n\nBuchungsnummer: ${b.booking_code}\nDatum: ${formatDateGerman(b.event_date)}\n${itemsRows(b).text}\n\nZugangscode Kundenportal: ${loginCode(b)}${url ? `\n${url}` : ""}\n\n${stripTags(t.next)}\n\n${TAX}\n\n${BRAND} · 0176 22748363`,
+    text: `${greeting(b)},\n\n${t.intro}\n\nBuchungsnummer: ${b.booking_code}\nDatum: ${formatDateGerman(b.event_date)}\n${itemsRows(b).text}\n\nZugangscode Kundenportal: ${loginCode(b)}${url ? `\n${url}` : ""}\n\n${stripTags(t.next)}\n\n${tax(b)}\n\n${BRAND} · 0176 22748363`,
   };
 }
 
@@ -666,9 +674,9 @@ export function inquiryReceivedMail(b: MailBooking, reason: "belegt" | "kurzfris
       sie ? "Ihre Anfrage ist bei uns angekommen" : "Deine Anfrage ist angekommen",
       `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>
 <p style="line-height:1.6">${next}</p>${details(b)}
-<p style="margin-top:18px;color:#6f7882;font-size:13px;line-height:1.6">Richtpreis, unverbindlich. ${TAX}</p>`
+<p style="margin-top:18px;color:#6f7882;font-size:13px;line-height:1.6">Richtpreis, unverbindlich. ${tax(b)}</p>`
     ),
-    text: `${greeting(b)},\n\n${stripTags(intro)}\n\n${next}\n\nDatum: ${date}\n${itemsRows(b).text}\n\n${TAX}\n\n${BRAND}`,
+    text: `${greeting(b)},\n\n${stripTags(intro)}\n\n${next}\n\nDatum: ${date}\n${itemsRows(b).text}\n\n${tax(b)}\n\n${BRAND}`,
   };
 }
 
@@ -865,7 +873,7 @@ export function galleryExpiryMail(b: MailBooking, o: { url: string; until: strin
     : "Lade deine Lieblingsvideos am besten jetzt herunter – am Computer geht das mit einem Klick für alle.";
   const extend = o.canExtend
     ? sie
-      ? "Sie möchten die Galerie länger behalten? Im Kundenportal verlängern Sie mit einem Klick: <strong>+30 Tage für 9 €</strong> oder <strong>+60 Tage für 15 €</strong>."
+      ? "Sie möchten die Galerie länger behalten? Im Kundenportal verlängern Sie mit einem Klick: <strong>+30 Tage für 9 €</strong> oder <strong>+60 Tage für 15 €</strong>" + (taxMode(b) === "zzgl" ? " (zzgl. MwSt.)." : ".")
       : "Du möchtest die Galerie länger behalten? Im Kundenportal verlängerst du mit einem Klick: <strong>+30 Tage für 9 €</strong> oder <strong>+60 Tage für 15 €</strong>."
     : "";
   const btn = (href: string, label: string, gold: boolean) =>
@@ -977,10 +985,12 @@ export function invoiceMail(
   const portal = url
     ? `<p style="margin:18px 0"><a href="${esc(url)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#a87731;color:#ffffff;text-decoration:none;font-weight:600">Zum Kundenportal</a></p>`
     : "";
+  // Ab 2027 steht die Steuer nur auf der Rechnung selbst (eine Anzahlungsrechnung aus 2026 ist noch ohne MwSt.)
+  const invoiceTax = taxMode(b) === "keine" ? tax(b) : "";
   return {
     subject: `${o.title} · ${b.booking_code}`,
-    html: layout(o.title, `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${noteHtml}${payLine ? `<p style="line-height:1.6">${payLine}</p>` : ""}${box.html}${portal}<p style="color:#6f7882;font-size:13px;line-height:1.6">${esc(TAX)}</p>`),
-    text: `${greeting(b)},\n\n${stripTags(intro)}\n\n${note ? note + "\n\n" : ""}${payLine ? stripTags(payLine) + "\n\n" : ""}${box.text ? box.text + "\n\n" : ""}${url ? `Kundenportal: ${url}\n\n` : ""}${TAX}\n\n${BRAND}`,
+    html: layout(o.title, `<p style="line-height:1.6">${esc(greeting(b))},</p><p style="line-height:1.6">${intro}</p>${noteHtml}${payLine ? `<p style="line-height:1.6">${payLine}</p>` : ""}${box.html}${portal}${invoiceTax ? `<p style="color:#6f7882;font-size:13px;line-height:1.6">${esc(invoiceTax)}</p>` : ""}`),
+    text: `${greeting(b)},\n\n${stripTags(intro)}\n\n${note ? note + "\n\n" : ""}${payLine ? stripTags(payLine) + "\n\n" : ""}${box.text ? box.text + "\n\n" : ""}${url ? `Kundenportal: ${url}\n\n` : ""}${invoiceTax ? `${invoiceTax}\n\n` : ""}${BRAND}`,
   };
 }
 
@@ -1285,6 +1295,8 @@ export interface VbOrderConfirmation {
   listPrice?: number;
   /** Name der Aktion (z. B. „Black Week −50 %“), sonst Rabattcode */
   promo?: string;
+  /** Steuerhinweis zum Preis */
+  tax?: string;
   orderNo: string;
 }
 
@@ -1296,7 +1308,7 @@ function vbContractBlock(c: VbOrderConfirmation): { html: string; text: string }
   const form = VB_WIDERRUF_FORM.map((l, i) => (i === 0 ? `<p style="margin:14px 0 4px;font-weight:600">${esc(l)}</p>` : para(l))).join("");
   const html = `<div style="margin-top:26px;padding-top:16px;border-top:1px solid #e4e6e8;font-size:12.5px;color:#4f5761">
 <p style="margin:0 0 6px;font-size:14px;font-weight:600;color:#1f2227">Deine Buchung (Vertragsbestätigung)</p>
-${para(`Paket „${c.plan}“ · ${eur} (Endpreis, gemäß § 19 UStG ohne Umsatzsteuer) · Bestellnummer ${c.orderNo}`)}
+${para(`Paket „${c.plan}“ · ${eur} (Endpreis${c.tax ? `, ${c.tax.replace(/^Gemäß/, "gemäß").replace(/\.$/, "")}` : ""}) · Bestellnummer ${c.orderNo}`)}
 ${para("Wie von dir verlangt, haben wir deine VisionBooth sofort nach der Zahlung eingerichtet – also vor Ablauf der Widerrufsfrist. Bei einem Widerruf zahlst du anteiligen Wertersatz; mit vollständiger Vertragserfüllung erlischt das Widerrufsrecht.")}
 ${para(`Es gelten unsere AGB (Stand ${VB_LEGAL_VERSION}): visionbooth.de/vb/agb`)}
 ${sections}${form}
@@ -1305,7 +1317,7 @@ ${sections}${form}
 
 ——
 Deine Buchung (Vertragsbestätigung)
-Paket „${c.plan}“ · ${eur} (Endpreis, gemäß § 19 UStG ohne Umsatzsteuer) · Bestellnummer ${c.orderNo}
+Paket „${c.plan}“ · ${eur} (Endpreis${c.tax ? `, ${c.tax.replace(/^Gemäß/, "gemäß").replace(/\.$/, "")}` : ""}) · Bestellnummer ${c.orderNo}
 Wie von dir verlangt, haben wir deine VisionBooth sofort nach der Zahlung eingerichtet – also vor Ablauf der Widerrufsfrist. Bei einem Widerruf zahlst du anteiligen Wertersatz; mit vollständiger Vertragserfüllung erlischt das Widerrufsrecht.
 AGB (Stand ${VB_LEGAL_VERSION}): visionbooth.de/vb/agb
 
@@ -1480,7 +1492,7 @@ function offerBenefits(b: MailBooking): string {
     ["✓", sie ? "Persönlicher Ansprechpartner von der Anfrage bis zum Event" : "Persönlicher Ansprechpartner von der Anfrage bis zum Event"],
     ["✓", sie ? "Eigenes Kundenportal: Layout gestalten, Vertrag und Zahlungen bequem online" : "Eigenes Kundenportal: Layout gestalten, Vertrag und Zahlungen bequem online"],
     ["✓", sie ? "Individuelles Design mit Ihren Namen bzw. Ihrem Logo" : "Individuelles Design mit euren Namen oder eurem Motto"],
-    ["✓", "Faire Endpreise – keine versteckten Kosten"],
+    ["✓", "Faire Preise – keine versteckten Kosten"],
   ];
   return `<div style="margin:20px 0 4px;padding:16px 18px;border-radius:12px;background:#16181c;color:#f3eee5">
 <div style="font-family:Georgia,serif;font-size:16px;color:#dfc186;margin-bottom:8px">Darum ${BRAND}</div>
@@ -1540,9 +1552,9 @@ ${offerBenefits(b)}
 <p style="margin:22px 0;text-align:center"><a href="${esc(o.url)}" style="display:inline-block;padding:13px 24px;border-radius:10px;background:#a87731;color:#ffffff;text-decoration:none;font-weight:600">${t.button}</a></p>
 <p style="line-height:1.6;color:#4f5761">${t.how}</p>
 <p style="margin-top:12px;line-height:1.6">${t.call}</p>
-<p style="margin-top:12px;color:#6f7882;font-size:13px;line-height:1.6">${TAX}</p>`
+<p style="margin-top:12px;color:#6f7882;font-size:13px;line-height:1.6">${tax(b)}</p>`
     ),
-    text: `${greeting(b)},\n\n${stripTags(t.intro)}\n\n${o.message.trim() ? `${o.message.trim()}\n\n` : updated || opts.reminder ? `${t.standard}\n\n` : ""}Anfrage: ${b.booking_code}\nDatum: ${formatDateGerman(b.event_date)}\n${itemsRows(b, { features: true }).text}\n\n${stripTags(t.reserved)}\n\nAngebot ansehen & annehmen: ${o.url}\n\n${stripTags(t.how)}\n\n${TAX}\n\n${BRAND} · 0176 22748363`,
+    text: `${greeting(b)},\n\n${stripTags(t.intro)}\n\n${o.message.trim() ? `${o.message.trim()}\n\n` : updated || opts.reminder ? `${t.standard}\n\n` : ""}Anfrage: ${b.booking_code}\nDatum: ${formatDateGerman(b.event_date)}\n${itemsRows(b, { features: true }).text}\n\n${stripTags(t.reserved)}\n\nAngebot ansehen & annehmen: ${o.url}\n\n${stripTags(t.how)}\n\n${tax(b)}\n\n${BRAND} · 0176 22748363`,
   };
 }
 

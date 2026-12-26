@@ -1,5 +1,6 @@
 "use client";
 
+import { NetHint, NetTotal, SumLabel } from "@/components/NetPrice";
 import Image from "next/image";
 import { createContext, useContext, useMemo, useState, useTransition } from "react";
 import {
@@ -275,7 +276,10 @@ export function ExtrasSection({
       {newSelections.length > 0 && (
         <div className="mt-4 flex items-center justify-between rounded-xl border border-gold-300 bg-gradient-to-br from-gold-50 to-white px-4 py-3 text-sm text-gold-800 shadow-sm">
           <span>Extras gesamt</span>
-          <strong className="font-serif text-base">{formatCurrencyEUR(total)}</strong>
+          <span className="text-right">
+            <strong className="font-serif text-base">{formatCurrencyEUR(total)}</strong>
+            <NetHint price={total} className="block text-xs" />
+          </span>
         </div>
       )}
 
@@ -510,6 +514,7 @@ function ExtraModal({
             <div className="flex items-center justify-between gap-2">
               <p className="font-serif text-lg font-medium text-gold-700">
                 {formatCurrencyEUR(extra.price)}
+                <NetHint price={extra.price} className="block font-sans text-xs font-normal text-anthracite-500" />
               </p>
               {extraAvailability && <AvailabilityBadge info={extraAvailability} />}
             </div>
@@ -631,11 +636,12 @@ function ConfirmationModal({
         </ul>
 
         <div className="mt-4 flex items-center justify-between border-t border-anthracite-100 pt-4 text-sm">
-          <span className="font-medium text-anthracite-800">Gesamt</span>
+          <span className="font-medium text-anthracite-800"><SumLabel>Gesamt</SumLabel></span>
           <span className="font-serif text-lg font-semibold text-gold-700">
             {formatCurrencyEUR(total)}
           </span>
         </div>
+        <NetTotal sum={total} className="mt-1 text-anthracite-600" />
         <p className="mt-1 text-xs text-anthracite-400">
           Wird mit dem Restbetrag abgerechnet — hier wird nichts bezahlt.
         </p>

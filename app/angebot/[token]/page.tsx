@@ -7,6 +7,7 @@ import { extraFeatures, extraWasPrice, followupLine, formatEuro, freeExtraInfo, 
 import { formatDateGerman } from "@/lib/format";
 import { customerAskedChange, offerByToken, offerIsOpen } from "@/lib/offers";
 import { usesSie } from "@/lib/address";
+import { taxMode, taxNote, toGross, vatRows } from "@/lib/tax";
 import { BrandMark, BrandName } from "@/components/BrandMark";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,7 @@ export default async function OfferPage(props: { params: Promise<{ token: string
   const sie = usesSie(b);
   const items = offer.items ?? b.inquiry_items ?? {};
   const follow = followupLine(items);
+  const tax = taxMode({ ...b, inquiry_items: items });
   const open = offerIsOpen(offer, b);
   const name = b.customer_name || b.couple_names;
   const changed = await customerAskedChange(b.id);
@@ -88,7 +90,7 @@ export default async function OfferPage(props: { params: Promise<{ token: string
               )}
             </div>
           ))}
-          {follow && <Line name={follow.label} price={formatEuro(follow.amount)} />}
+          {follow && <Line name={follow.label.replace(/^\+\s*/, "")} price={formatEuro(follow.amount)} />}
           {(items.extras ?? []).map((e: any) => {
             const free = freeExtraInfo(e);
             return free ? (
@@ -109,13 +111,19 @@ export default async function OfferPage(props: { params: Promise<{ token: string
               </div>
             );
           })}
+          {vatRows(tax, offer.total != null ? Number(offer.total) : null).map((v, i) => (
+            <div key={v.name} className={`flex justify-between gap-4 py-0.5 text-anthracite-500 ${i === 0 ? "mt-3 border-t border-anthracite-100 pt-3" : ""}`}>
+              <span>{v.name}</span>
+              <span className="whitespace-nowrap">{items.isFromPrice ? "ab " : ""}{formatEuro(v.amount)}</span>
+            </div>
+          ))}
           <div className="mt-3 flex items-baseline justify-between border-t border-anthracite-100 pt-3">
             <span className="font-semibold text-anthracite-800">Gesamt</span>
             <span className="font-serif text-2xl font-semibold text-anthracite-800">
-              {offer.total != null ? `${items.isFromPrice ? "ab " : ""}${formatEuro(Number(offer.total))}` : "–"}
+              {offer.total != null ? `${items.isFromPrice ? "ab " : ""}${formatEuro(toGross(tax, Number(offer.total)))}` : "–"}
             </span>
           </div>
-          <p className="mt-1 text-xs text-anthracite-400">Alle Preise sind Endpreise. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+          <p className="mt-1 text-xs text-anthracite-400">{taxNote(tax)}</p>
         </div>
 
         {open ? (

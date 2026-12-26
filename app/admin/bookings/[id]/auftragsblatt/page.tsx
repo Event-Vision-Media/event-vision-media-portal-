@@ -151,6 +151,12 @@ export default async function AuftragsblattPage(props: { params: Promise<{ id: s
                       <td className="whitespace-nowrap py-0.5 text-right tabular-nums">{l.price}</td>
                     </tr>
                   ))}
+                  {doc.vatLines?.map((v) => (
+                    <tr key={v.name} className="text-anthracite-500">
+                      <td className="py-0.5 pr-2">{v.name}</td>
+                      <td className="whitespace-nowrap py-0.5 text-right tabular-nums">{v.price}</td>
+                    </tr>
+                  ))}
                   <tr className="border-t border-anthracite-300 font-semibold">
                     <td className="pt-1">Gesamt</td>
                     <td className="pt-1 text-right tabular-nums">{payment.total != null ? eur(payment.total) : doc.total}</td>

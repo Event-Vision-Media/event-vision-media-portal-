@@ -1,3 +1,4 @@
+import { taxMode } from "@/lib/tax";
 import { planSlots } from "@/lib/slots";
 import { busySelfPickupSlots } from "@/lib/slots-server";
 import { arrivalBy, returnDue, shipDayText } from "@/lib/shipping";
@@ -29,7 +30,7 @@ export default async function ContractPage() {
   if (signed) {
     return (
       <div className="min-h-screen">
-        <GuestHeader bookingCode={booking.booking_code} />
+        <GuestHeader bookingCode={booking.booking_code} net={taxMode(booking) === "zzgl"} />
         <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
           <Link href="/dashboard" className="print-hidden text-sm text-anthracite-400 hover:text-anthracite-700">
             ← Zurück zum Dashboard
@@ -89,7 +90,7 @@ export default async function ContractPage() {
 
   return (
     <div className="min-h-screen">
-      <GuestHeader bookingCode={booking.booking_code} />
+      <GuestHeader bookingCode={booking.booking_code} net={taxMode(booking) === "zzgl"} />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         <Link href="/dashboard" className="text-sm text-anthracite-400 hover:text-anthracite-700">
           ← Zurück zum Dashboard

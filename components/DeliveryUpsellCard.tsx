@@ -1,5 +1,6 @@
 "use client";
 
+import { NetGross } from "@/components/NetPrice";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { bookDelivery, deliveryQuote, type DeliveryQuote } from "@/app/actions/upgrade";
@@ -146,7 +147,7 @@ function DeliveryUpsellCard({ item, sie, mode, onDone }: { item: DeliveryUpsellI
                 <span>{quote.travelPrice ? `+${euro(quote.travelPrice)}` : "inklusive"}</span>
               </div>
               <div className="mt-2 flex justify-between border-t border-anthracite-100 pt-2 font-semibold text-anthracite-800">
-                <span>Neuer Gesamtpreis</span><span>{euro(quote.newTotal ?? 0)}</span>
+                <span>Neuer Gesamtpreis<NetGross /></span><span>{euro(quote.newTotal ?? 0)}</span>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={book} disabled={pending} className="rounded-lg bg-gradient-to-b from-gold-400 to-gold-600 px-4 py-2.5 font-medium text-white disabled:opacity-60">

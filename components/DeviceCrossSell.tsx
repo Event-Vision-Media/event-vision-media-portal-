@@ -1,5 +1,6 @@
 "use client";
 
+import { useNetText } from "@/components/NetPrice";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addDevicePackage } from "@/app/actions/upgrade";
@@ -28,6 +29,7 @@ export function DeviceCrossSell({ offers, dateLabel, sie }: { offers: CrossSellO
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, start] = useTransition();
+  const netText = useNetText();
 
   function book(o: CrossSellOffer) {
     setError(null);
@@ -78,7 +80,7 @@ export function DeviceCrossSell({ offers, dateLabel, sie }: { offers: CrossSellO
               <p className="mt-2 font-serif text-lg font-semibold">{euro(o.price)}</p>
               {confirm === o.id ? (
                 <div className="mt-2 space-y-2">
-                  <p className="text-xs text-anthracite-500">{t(`Für ${euro(o.price)} verbindlich dazubuchen?`, `Für ${euro(o.price)} verbindlich dazubuchen?`)}</p>
+                  <p className="text-xs text-anthracite-500">{`Für ${euro(o.price)}${netText(o.price)} verbindlich dazubuchen?`}</p>
                   <div className="flex gap-2">
                     <button type="button" onClick={() => setConfirm(null)} className="flex-1 rounded-lg border border-anthracite-200 px-3 py-2 text-xs font-medium">
                       Abbrechen

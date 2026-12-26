@@ -10,6 +10,7 @@ import { isUniqueViolation } from "@/lib/supabase/errors";
 import { declineMail, portalInviteMail, sendEmail } from "@/lib/email";
 import { confirmBooking, toMailBooking } from "@/lib/booking-confirm";
 import { supersedeOpenOffers } from "@/lib/offers";
+import { switchCustomerType, type CustomerType } from "@/lib/customer-type";
 import { DIRECT_CHANNELS } from "@/lib/direct-channels";
 import { PACKAGES, PICKUP_OPTIONS, PRODUCT_LABELS, normalizeAccess, type DeviceKey, type PickupId } from "@/lib/catalog";
 
@@ -29,6 +30,43 @@ export async function confirmInquiry(bookingId: string, force = false): Promise<
   const res = await confirmBooking(bookingId, { force, via: "admin" });
   if (res.success) await supersedeOpenOffers(bookingId);
   return { success: res.success, error: res.error, mailSent: res.mailSent };
+}
+
+/**
+ * Offene Anfrage auf Firma bzw. Privat umstellen. Anrede, Zahlungsregeln und MwSt. richten sich danach.
+ * Ein offenes Angebot wird ungültig – sonst stünde dort plötzlich ein anderer Preis.
+ */
+export async function setCustomerType(bookingId: string, to: CustomerType, companyName: string): Promise<InquiryActionResult> {
+  if (!(await isAdminAuthenticated())) return { error: "Nicht angemeldet." };
+  if (to !== "privat" && to !== "business") return { error: "Ungültige Auswahl." };
+  const supabase = createAdminClient();
+  const { data: b } = await supabase.from("bookings").select("*").eq("id", bookingId).maybeSingle();
+  if (!b) return { error: "Buchung nicht gefunden." };
+  if (!["anfrage", "reserviert"].includes(b.lifecycle)) return { error: "Das geht nur bei offenen Anfragen." };
+  if (b.customer_type === to) return { success: true };
+  const company = String(companyName ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  if (to === "business" && !company) return { error: "Bitte den Firmennamen angeben." };
+  const res = switchCustomerType(b, to);
+  if ("error" in res) return { error: res.error };
+
+  const { data: saved, error } = await supabase
+    .from("bookings")
+    .update({
+      customer_type: to,
+      company: to === "business" ? company : null,
+      couple_names: to === "business" ? company : b.customer_name || b.couple_names,
+      inquiry_items: res.items,
+      total_price: res.total,
+    })
+    .eq("id", bookingId)
+    .in("lifecycle", ["anfrage", "reserviert"])
+    .select("id");
+  if (error || !saved?.length) return { error: "Konnte nicht gespeichert werden." };
+  await supersedeOpenOffers(bookingId);
+  await logActivity(bookingId, "kundenart", to === "business" ? `Auf Firma umgestellt: ${company}` : `Auf Privat umgestellt${b.company ? ` (vorher Firma ${b.company})` : ""}`);
+  revalidatePath("/admin/anfragen");
+  revalidatePath(`/admin/bookings/${bookingId}`);
+  return { success: true };
 }
 
 /** Lehnt eine Anfrage ab (optional mit freundlicher Absage-Mail). */

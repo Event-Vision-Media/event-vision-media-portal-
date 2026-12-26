@@ -72,7 +72,7 @@ const FAQ = [
   { q: "Gibt es das auch zusätzlich zu einer Fotobox?", a: "Ja! Wenn du bei uns eine Fotobox oder einen Fotospiegel mietest, gibt es die VisionBooth als günstiges Add-on dazu." },
   { q: "Was ist eine digitale Fotobox?", a: "Eine digitale Fotobox ist eine Fotobox ohne Gerät: Statt einer Kamera-Box vor Ort fotografieren eure Gäste mit dem eigenen Handy – mit eurem Foto-Rahmen, Spielen und KI-Effekten. Alle Bilder landen automatisch in einer gemeinsamen Online-Galerie." },
   { q: "Funktioniert die digitale Fotobox deutschlandweit?", a: "Ja. Da nichts geliefert oder aufgebaut werden muss, könnt ihr die VisionBooth überall in Deutschland nutzen – egal ob in Berlin, Hamburg, München oder auf dem Land. Nötig ist nur mobiles Internet oder WLAN in der Location." },
-  { q: "Was kostet eine digitale Fotobox?", a: "Die VisionBooth gibt es ab 79 € (Classic) bzw. 129 € mit KI-Bildern – als Einmalzahlung, ohne Abo. Für Firmen gibt es das Business-Paket mit Logo ab 299 €." },
+  { q: "Was kostet eine digitale Fotobox?", a: "Die VisionBooth gibt es ab 79 € (Classic) bzw. 129 € mit KI-Bildern – als Einmalzahlung, ohne Abo. Für Firmen gibt es das Business-Paket mit Logo ab 299 € zzgl. MwSt." },
 ];
 
 const euro = (n: number) => vbEuro(n);

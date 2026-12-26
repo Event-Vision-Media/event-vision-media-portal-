@@ -6,7 +6,7 @@ import { VbVisit, vbTrack } from "./vbTrack";
 import { useFormStatus } from "react-dom";
 import { startVbCheckout, type VbShopResult } from "@/app/actions/vb-shop";
 import { drawFrame, FRAME_H, FRAME_W, loadVbFonts, onArtReady, type VbFonts } from "@/components/visionbooth/frame";
-import { defaultGames, getOccasion, getPlan, relevantGames, vbTaxNote, VB_OCCASIONS, type VbGames, type VbOccasionId, type VbPlanId } from "@/components/visionbooth/packages";
+import { defaultGames, getOccasion, getPlan, relevantGames, vbPayable, vbTaxNote, VB_OCCASIONS, type VbGames, type VbOccasionId, type VbPlanId } from "@/components/visionbooth/packages";
 import { getTemplate, pickShown, templatesFor, VB_TIP_TEMPLATE } from "@/components/visionbooth/templates";
 import { VB_CONSENT_START } from "@/components/visionbooth/consent";
 
@@ -151,6 +151,7 @@ export function BookingFlow({ initialPlan, cancelled, testMode }: { initialPlan:
                   </span>
                   <span className="text-right">
                     <span className="vb-display block text-xl font-semibold">{euro(vbPrice(pl.price))}</span>
+                    {pl.firma && <span className="block text-[11px] text-white/45">zzgl. MwSt.</span>}
                     {activeVbPromo() && <span className="block text-xs text-white/45 line-through">{euro(pl.price)}</span>}
                   </span>
                 </button>
@@ -256,13 +257,13 @@ export function BookingFlow({ initialPlan, cancelled, testMode }: { initialPlan:
             <div className="flex items-center justify-between px-5 py-4">
               <span className="font-semibold">Gesamt</span>
               <span className="text-right">
-                <span className="vb-display block text-2xl font-semibold">{euro(vbPrice(p.price))}</span>
+                <span className="vb-display block text-2xl font-semibold">{euro(vbPayable(p, vbPrice(p.price), date))}</span>
                 {activeVbPromo() && (
                   <span className="block text-[12px] font-semibold" style={{ color: "var(--a)" }}>
-                    {activeVbPromo()!.label} −{activeVbPromo()!.percent} % · statt <span className="line-through">{euro(p.price)}</span>
+                    {activeVbPromo()!.label} −{activeVbPromo()!.percent} % · statt <span className="line-through">{euro(vbPayable(p, p.price, date))}</span>
                   </span>
                 )}
-                <span className="block text-[11px] text-white/45">{vbTaxNote()}</span>
+                <span className="block text-[11px] text-white/45">{vbPayable(p, p.price, date) !== p.price && `netto ${euro(vbPrice(p.price))} · `}{vbTaxNote(p, date)}</span>
               </span>
             </div>
           </div>
@@ -291,7 +292,7 @@ export function BookingFlow({ initialPlan, cancelled, testMode }: { initialPlan:
           </label>
           {state.error && <p className="mt-4 rounded-xl bg-red-500/15 px-4 py-3 text-sm text-red-200">{state.error}</p>}
           <div className="mt-5">
-            <PayButton price={vbPrice(p.price)} />
+            <PayButton price={vbPayable(p, vbPrice(p.price), date)} />
           </div>
           <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-white/45"><OccasionIcon id="lock" className="h-3.5 w-3.5 flex-none" />Sichere Zahlung über Stripe · Karte, Apple Pay, Google Pay, PayPal u. a.</p>
           <p className="mt-1 text-center text-xs text-white/45">Gutschein-Code? Den gibst du auf der nächsten Seite unter „Code hinzufügen“ ein.</p>

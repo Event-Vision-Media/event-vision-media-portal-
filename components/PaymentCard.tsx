@@ -1,6 +1,7 @@
 import { Card } from "@/components/ui/Card";
 import { formatCurrencyEUR, formatDateGerman } from "@/lib/format";
 import type { PaymentSummary } from "@/lib/payments";
+import { taxNote } from "@/lib/tax";
 import { ExtraPaymentChoice } from "@/components/ExtraPaymentChoice";
 
 /** Zahlungsübersicht im Kundenportal: Anzahlung, Restbetrag, Bankverbindung. */
@@ -67,7 +68,7 @@ export function PaymentCard({
               <Row title="Nachzahlung" amount={formatCurrencyEUR(p.rest)} status={extraStatus} />
               {p.addedLines.length > 0 && (
                 <div className="mt-2 rounded-lg bg-sand-50 px-3 py-2 text-xs text-anthracite-600">
-                  <p className="font-medium text-anthracite-700">{t("Neu dazugebucht:", "Neu dazugebucht:")}</p>
+                  <p className="font-medium text-anthracite-700">{p.tax === "zzgl" ? "Neu dazugebucht (netto):" : "Neu dazugebucht:"}</p>
                   <ul className="mt-1 space-y-0.5">
                     {p.addedLines.map((l, i) => (
                       <li key={i} className="flex justify-between gap-3">
@@ -147,7 +148,7 @@ export function PaymentCard({
               `Die Zahlungsart für den ${noDeposit ? "Betrag" : "Restbetrag"} wählt ihr beim Unterschreiben des Mietvertrags.`,
               `Die Zahlungsart für den ${noDeposit ? "Betrag" : "Restbetrag"} wählen Sie beim Unterschreiben des Mietvertrags.`
             )}{" "}
-        Endpreise gemäß § 19 UStG ohne Umsatzsteuer.
+        {p.tax === "zzgl" ? "Beträge inkl. 19 % MwSt." : taxNote(p.tax)}
       </p>
     </Card>
   );

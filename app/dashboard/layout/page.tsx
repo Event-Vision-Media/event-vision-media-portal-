@@ -1,3 +1,4 @@
+import { taxMode } from "@/lib/tax";
 import Link from "next/link";
 import { requireBooking } from "@/lib/booking-session";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -41,7 +42,7 @@ export default async function LayoutSelectionPage(props: { searchParams: Promise
 
   return (
     <div className="min-h-screen">
-      <GuestHeader bookingCode={booking.booking_code} />
+      <GuestHeader bookingCode={booking.booking_code} net={taxMode(booking) === "zzgl"} />
 
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
         <Link

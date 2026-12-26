@@ -1,5 +1,6 @@
 "use client";
 
+import { toGross } from "@/lib/tax";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { previewOffer, quoteOffer, sendOffer } from "@/app/actions/admin-offers";
@@ -20,6 +21,7 @@ type Row = { label: string; amount: string };
 export function OfferForm({
   bookingId,
   baseTotal,
+  net = false,
   isFromPrice,
   lines,
   question,
@@ -30,6 +32,8 @@ export function OfferForm({
   bookingId: string;
   /** Gesamtpreis ohne Angebots-Positionen */
   baseTotal: number;
+  /** Firma ab 2027: alle Beträge im Formular sind netto */
+  net?: boolean;
   isFromPrice: boolean;
   lines: { label: string; amount: number }[];
   question: string | null;
@@ -353,11 +357,12 @@ export function OfferForm({
           </select>
         </label>
         <div className="text-right">
-          <p className="text-xs text-anthracite-400">Neuer Gesamtpreis</p>
+          <p className="text-xs text-anthracite-400">{net ? "Neuer Preis netto" : "Neuer Gesamtpreis"}</p>
           <p className="font-serif text-2xl font-semibold text-anthracite-800">
             {fromPrice ? "ab " : ""}
             {eur(total)}
           </p>
+          {net && <p className="text-xs text-anthracite-500">+ 19 % MwSt. = {eur(toGross("zzgl", total))}</p>}
         </div>
       </div>
 

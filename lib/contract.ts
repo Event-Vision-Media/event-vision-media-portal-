@@ -9,6 +9,7 @@
 // unterschriebene Verträge bleiben unverändert (Snapshot in
 // public.booking_contracts).
 
+import { VAT_RATE, taxMode, taxNote, toGross, vatRows } from "@/lib/tax";
 import { shippingWindows } from "@/lib/shipping";
 import { referenceMedia } from "@/lib/reference-media";
 import {
@@ -33,7 +34,7 @@ import {
 import { formatDateGerman } from "@/lib/format";
 import { ACCESS_LABELS, type Booking } from "@/lib/types";
 
-export const CONTRACT_VERSION = "2026-11.2";
+export const CONTRACT_VERSION = "2026-12.1";
 
 /** Restzahlung per Überweisung: spätestens so viele Tage vor der Veranstaltung. */
 export const REST_DUE_DAYS = 14;
@@ -236,6 +237,8 @@ export interface ContractDoc {
   /** Gesamtbetrag vorab (so vereinbart): fällig so viele Tage vor der Veranstaltung, sonst null. */
   agreedDueDays?: number | null;
   taxNote: string;
+  /** Neue Firmen-Buchungen ab 2027: Netto-Summe und MwSt. über dem Gesamtpreis (ältere Verträge: fehlt). */
+  vatLines?: { name: string; price: string }[];
   sections: ContractSection[];
   /** Rechnungsangaben (Firmenkunden), falls angegeben. */
   billing?: BillingDetails | null;
@@ -325,7 +328,10 @@ export function buildContract({ booking, bookedExtraNames, laterExtras, portalFe
   if (lines.length === 0) lines.push({ name: `${booking.product_type} – laut Angebot`, price: "–" });
 
   const extraSum = [...laterExtras, ...portalFees].reduce((s, e) => s + e.price, 0);
-  const totalNum = booking.total_price != null ? Number(booking.total_price) + extraSum : null;
+  const tax = taxMode(booking);
+  // Summe der Positionen (Firma ab 2027: netto) → zu zahlender Gesamtpreis
+  const sumNum = booking.total_price != null ? Number(booking.total_price) + extraSum : null;
+  const totalNum = sumNum != null ? toGross(tax, sumNum) : null;
   const from = items?.isFromPrice ? "ab " : "";
   const total = totalNum != null ? from + formatEuro(totalNum) : "laut Auftragsbestätigung";
   const shortNotice = isShortNotice(booking);
@@ -393,7 +399,7 @@ export function buildContract({ booking, bookedExtraNames, laterExtras, portalFe
     title: "Vertragsgegenstand und Preise",
     blocks: [
       { p: `Der Vermieter überlässt dem Mieter für die Veranstaltung ${deviceList.length > 1 ? "folgende Mietsachen" : "folgende Mietsache"}: ${all} – zu den in der Leistungsübersicht genannten Paketen, Extras und Preisen (siehe oben). Die Leistungsübersicht ist Bestandteil dieses Vertrags.` },
-      { p: "Alle Preise sind Endpreise. Gemäß § 19 UStG (Kleinunternehmerregelung) wird keine Umsatzsteuer berechnet." },
+      { p: tax === "zzgl" ? `Alle in diesem Vertrag genannten Einzelpreise und Aufpreise sind Nettopreise zuzüglich der gesetzlichen Umsatzsteuer von derzeit ${VAT_RATE} %. Gesamtpreis, Anzahlung und Restbetrag enthalten die Umsatzsteuer.` : tax === "enthalten" ? `Alle Preise sind Endpreise und enthalten die gesetzliche Umsatzsteuer von derzeit ${VAT_RATE} %.` : taxNote(tax) },
       ...(items?.offer?.number ? [{ p: `Grundlage dieses Vertrags ist das Angebot ${items.offer.number}; die dort vereinbarten Konditionen sind in der Leistungsübersicht berücksichtigt.` }] : []),
       ...(items?.offer?.travelIncluded ? [{ p: "Die Anfahrt ist laut Angebot im Preis enthalten." }] : []),
       ...(delivered.length && !items?.offer?.travelIncluded
@@ -718,7 +724,8 @@ export function buildContract({ booking, bookedExtraNames, laterExtras, portalFe
     depositPaid: Boolean(booking.deposit_paid_at) && (depositNum ?? 0) > 0,
     agreedDueDays: agreed && !agreed.after && !shortNotice ? agreed.dueDays : null,
     shippedOnly,
-    taxNote: "Alle Preise sind Endpreise. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.",
+    taxNote: taxNote(tax),
+    ...(tax === "zzgl" ? { vatLines: vatRows(tax, sumNum).map((r) => ({ name: r.name, price: from + formatEuro(r.amount) })) } : {}),
     sections: S,
     billing: renter?.billing && Object.values(renter.billing).some(Boolean) ? renter.billing : null,
     withdrawal,
@@ -768,7 +775,7 @@ export function contractToHtml(doc: ContractDoc, signature?: { signer: string; s
 <td style="vertical-align:top;padding-right:12px"><strong>Vermieter</strong><br>${doc.landlord.map(esc).join("<br>")}</td>
 <td style="vertical-align:top"><strong>Mieter</strong><br>${doc.renter.map(esc).join("<br>")}</td></tr></table>
 <h3 style="margin:18px 0 6px;font-family:Georgia,serif;font-size:15px">Leistungsübersicht</h3>
-<table role="presentation" width="100%" style="font-size:13px">${lines}
+<table role="presentation" width="100%" style="font-size:13px">${lines}${(doc.vatLines ?? []).map((v) => `<tr><td style="padding:4px 0;color:#6f7882">${esc(v.name)}</td><td style="padding:4px 0;text-align:right;color:#6f7882;white-space:nowrap">${esc(v.price)}</td></tr>`).join("")}
 <tr><td style="padding:8px 0 0;border-top:1px solid #e4e6e8;font-weight:600">Gesamtpreis</td><td style="padding:8px 0 0;border-top:1px solid #e4e6e8;text-align:right;font-weight:600;white-space:nowrap">${esc(doc.total)}</td></tr>
 ${doc.depositAmount === 0 ? "" : `<tr><td style="padding:2px 0;color:#6f7882">davon Anzahlung</td><td style="padding:2px 0;text-align:right;color:#6f7882;white-space:nowrap">${esc(doc.deposit)}</td></tr>`}
 </table>

@@ -1,5 +1,6 @@
 "use client";
 
+import { NetHint } from "@/components/NetPrice";
 import Image from "next/image";
 import { useState, useTransition } from "react";
 import { selectHomeScreen, selectSimpleExtra, removeExtra } from "@/app/actions/booking";
@@ -317,7 +318,7 @@ export function StartscreenGallery({
                   {sie ? "Sie haben" : "Ihr habt"} bereits <strong>{currentHomeScreenName ?? "einen anderen Startbildschirm"}</strong>{" "}
                   ausgewählt und dieser wird bereits individuell für {sie ? "Sie" : "euch"} vorbereitet. Ein Wechsel
                   zu <strong>{previewScreen.name}</strong> ist möglich, kostet aber einmalig{" "}
-                  <strong>{formatCurrencyEUR(SELECTION_SWITCH_FEE)}</strong> Aufpreis.
+                  <strong>{formatCurrencyEUR(SELECTION_SWITCH_FEE)}</strong><NetHint price={SELECTION_SWITCH_FEE} /> Aufpreis.
                 </p>
                 <div className="mt-5 flex gap-3">
                   <Button variant="ghost" className="flex-1" onClick={() => setPreviewStep("preview")}>

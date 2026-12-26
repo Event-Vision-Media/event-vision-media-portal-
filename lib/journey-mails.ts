@@ -7,6 +7,7 @@ import { getRecommendations } from "@/lib/recommendations";
 import { bookingHasAudioGuestbook } from "@/lib/audio-guestbook";
 import { PRODUCT_LABELS, daysUntil, handoverFor, hasDelivery, type DeviceKey } from "@/lib/catalog";
 import { dateFromText } from "@/lib/calendar";
+import { grossTotal } from "@/lib/tax";
 import { contractRequired, depositForBooking, fullPaymentTerms, isShortNotice, restDueDaysFor, SHORT_LAST_DAYS } from "@/lib/contract";
 import { logActivity } from "@/lib/activity-log";
 import { backdropMissing, backdropState } from "@/lib/backdrop-server";
@@ -319,7 +320,7 @@ export async function runJourneyMails(dryRun = false): Promise<JourneyRunResult>
     // Restbetrag per Überweisung: Erinnerung 3 Tage vor bis zur Fälligkeit (14 bzw. bei alten Verträgen 7 Tage vorher)
     let kind: "anzahlung" | "rest_ueberweisung" | "rest_bar" | null = null;
     // Ohne Anzahlung (Gesamtpreis bis NO_DEPOSIT_UP_TO) entfällt die Anzahlungs-Erinnerung
-    const noDeposit = b.deposit_amount != null ? Number(b.deposit_amount) === 0 : b.total_price != null && depositForBooking(Number(b.total_price), b) === 0;
+    const noDeposit = b.deposit_amount != null ? Number(b.deposit_amount) === 0 : b.total_price != null && depositForBooking(grossTotal(b)!, b) === 0;
     // Kurzfristige Buchung: Gesamtbetrag spätestens 2 Tage vorher – Erinnerung 2–5 Tage vor dem Event
     const dueDays = isShortNotice(b) ? SHORT_LAST_DAYS : fullPaymentTerms(b)?.dueDays ?? dueDaysBy.get(b.id)!;
     // Anzahlungsrechnung geht nach der Vertragsunterschrift raus – Erinnerung 7 Tage danach

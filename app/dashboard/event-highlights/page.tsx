@@ -1,3 +1,4 @@
+import { taxMode } from "@/lib/tax";
 import Link from "next/link";
 import { bookingDevices, extraFitsBooking, sortExtrasForAudience } from "@/lib/audience";
 import { requireBooking } from "@/lib/booking-session";
@@ -55,7 +56,7 @@ export default async function EventHighlightsPage(props: { searchParams: Promise
 
   return (
     <div className="min-h-screen">
-      <GuestHeader bookingCode={booking.booking_code} />
+      <GuestHeader bookingCode={booking.booking_code} net={taxMode(booking) === "zzgl"} />
 
       <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
         <Link

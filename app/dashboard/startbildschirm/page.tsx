@@ -1,3 +1,4 @@
+import { taxMode } from "@/lib/tax";
 import Link from "next/link";
 import { EXTRAS as CATALOG_EXTRAS, formatEuro, hasBrandingBooked } from "@/lib/catalog";
 
@@ -80,7 +81,7 @@ export default async function StartbildschirmPage() {
 
   return (
     <div className="min-h-screen">
-      <GuestHeader bookingCode={booking.booking_code} />
+      <GuestHeader bookingCode={booking.booking_code} net={taxMode(booking) === "zzgl"} />
 
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
         <Link

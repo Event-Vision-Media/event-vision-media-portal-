@@ -52,7 +52,7 @@ function contractToText(doc: ContractDoc): string {
   const block = (b: ContractDoc["sections"][number]["blocks"][number]) => ("p" in b ? b.p : b.ul.map((li) => `  • ${li}`).join("\n"));
   const sections = doc.sections.map((s, i) => `§ ${i + 1} ${s.title}\n${s.blocks.map(block).join("\n")}`).join("\n\n");
   const withdrawal = (doc.withdrawal ?? []).map((s) => `${s.title}\n${s.blocks.map(block).join("\n")}`).join("\n\n");
-  return `${doc.title} (${doc.bookingCode})\n\nVermieter: ${doc.landlord.join(", ")}\nMieter: ${doc.renter.join(", ")}\n\n${lines}\nGesamtpreis: ${doc.total} · Anzahlung: ${doc.deposit}\n${doc.taxNote}\n\n${sections}${withdrawal ? `\n\n${withdrawal}` : ""}`;
+  return `${doc.title} (${doc.bookingCode})\n\nVermieter: ${doc.landlord.join(", ")}\nMieter: ${doc.renter.join(", ")}\n\n${lines}\n${(doc.vatLines ?? []).map((v) => `${v.name}: ${v.price}\n`).join("")}Gesamtpreis: ${doc.total} · Anzahlung: ${doc.deposit}\n${doc.taxNote}\n\n${sections}${withdrawal ? `\n\n${withdrawal}` : ""}`;
 }
 
 /** Kunde unterschreibt den Mietvertrag im Kundenportal. */

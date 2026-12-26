@@ -1,3 +1,4 @@
+import { VAT_FROM } from "@/lib/tax";
 import { LANDLORD } from "@/lib/contract";
 import { VB_PLANS } from "@/components/visionbooth/packages";
 export { VB_CONSENT_START } from "@/components/visionbooth/consent";
@@ -6,7 +7,7 @@ export { VB_CONSENT_START } from "@/components/visionbooth/consent";
 // Eine Quelle für die Seiten /vb/agb und /vb/widerruf und die Bestätigungs-Mail nach der Buchung.
 // Bei inhaltlichen Änderungen VB_LEGAL_VERSION hochzählen – sie wird mit der Zustimmung gespeichert.
 
-export const VB_LEGAL_VERSION = "2026-11-22";
+export const VB_LEGAL_VERSION = "2026-12-26";
 /** Stand der Datenschutzerklärung (eigene Angabe, damit die AGB-Version unverändert bleibt) */
 export const VB_DATENSCHUTZ_VERSION = "2026-12-05";
 
@@ -52,7 +53,7 @@ export const VB_AGB: LegalSection[] = [
   {
     title: "§ 4 Preise und Zahlung",
     blocks: [
-      "Es gelten die bei der Buchung angezeigten Preise. Alle Preise sind Endpreise; gemäß § 19 UStG (Kleinunternehmerregelung) wird keine Umsatzsteuer berechnet.",
+      "Es gelten die bei der Buchung angezeigten Preise. Der vor dem Klick auf „Zahlungspflichtig buchen“ angezeigte Gesamtbetrag ist der Endpreis. Für Events bis zum 31.12.2026 wird gemäß § 19 UStG (Kleinunternehmerregelung) keine Umsatzsteuer berechnet. Für Events ab dem 01.01.2027 enthält der Gesamtbetrag die gesetzliche Umsatzsteuer; die Preise der Pakete „Business“ und „Messe“ sind auf den Übersichtsseiten netto angegeben.",
       "Die Zahlung ist bei Buchung sofort fällig und erfolgt über unseren Zahlungsdienstleister Stripe (Karte, Apple Pay, Google Pay, PayPal und weitere angezeigte Zahlungsarten). Eine Rechnung erhalten Sie per E-Mail.",
     ],
   },
@@ -279,10 +280,10 @@ export const VB_DATENSCHUTZ: LegalSection[] = [
 ];
 
 /** Impressum nach § 5 DDG und § 18 Abs. 2 MStV. */
-export const VB_IMPRESSUM: LegalSection[] = [
+export const vbImpressum = (): LegalSection[] => [
   { title: "Angaben gemäß § 5 DDG", blocks: [`${LANDLORD.name}`, `${LANDLORD.street}`, `${LANDLORD.zipCity}`, "Deutschland"] },
   { title: "Kontakt", blocks: [`Telefon: ${LANDLORD.phone} (auch WhatsApp)`, `E-Mail: ${LANDLORD.email}`] },
-  { title: "Umsatzsteuer", blocks: ["Kleinunternehmer gemäß § 19 UStG – es wird keine Umsatzsteuer ausgewiesen."] },
+  ...(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }) >= VAT_FROM ? [] : [{ title: "Umsatzsteuer", blocks: ["Kleinunternehmer gemäß § 19 UStG – es wird keine Umsatzsteuer ausgewiesen."] }]),
   { title: "Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV", blocks: [`Dustin Nowitzki, ${LANDLORD.street}, ${LANDLORD.zipCity}`] },
   { title: "Verbraucherstreitbeilegung", blocks: ["Wir sind weder bereit noch verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen."] },
   { title: "Marke", blocks: ["„VisionBooth“ ist als Marke beim Deutschen Patent- und Markenamt angemeldet."] },

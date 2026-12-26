@@ -11,11 +11,14 @@ export function PriceAdjustForm({
   total,
   adjustment,
   locked,
+  net = false,
 }: {
   bookingId: string;
   total: number | null;
   adjustment: { label: string; amount: number } | null;
   locked: boolean;
+  /** Firma ab 2027: Preise netto */
+  net?: boolean;
 }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -23,7 +26,7 @@ export function PriceAdjustForm({
   return (
     <div className="space-y-2 text-sm">
       <p className="text-anthracite-700">
-        {normal != null && <>Normalpreis {eur(normal)}</>}
+        {normal != null && <>Normalpreis {eur(normal)}{net ? " netto" : ""}</>}
         {adjustment && (
           <>
             {" "}· {adjustment.label} <strong>{eur(adjustment.amount)}</strong> → <strong>{eur(total ?? 0)}</strong>
@@ -43,7 +46,7 @@ export function PriceAdjustForm({
           className="flex flex-wrap items-end gap-3"
         >
           <label className="block">
-            <span className="mb-1 block text-xs text-anthracite-500">Neuer Gesamtpreis (€)</span>
+            <span className="mb-1 block text-xs text-anthracite-500">{net ? "Neuer Preis netto (€)" : "Neuer Gesamtpreis (€)"}</span>
             <input name="target" inputMode="decimal" defaultValue={adjustment && total != null ? String(total) : ""} placeholder={normal != null ? String(normal) : ""} className="input-field w-32" />
           </label>
           <label className="block flex-1 min-w-[12rem]">

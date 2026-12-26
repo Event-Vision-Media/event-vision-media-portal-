@@ -3,7 +3,7 @@
 import { IconTile } from "./OccasionIcon";
 import { useState } from "react";
 import Link from "next/link";
-import { getPlan, vbTaxNote, type VbPlanId } from "@/components/visionbooth/packages";
+import { getPlan, vbPayable, vbTaxHint, type VbPlanId } from "@/components/visionbooth/packages";
 
 // Pakete getrennt nach Privat- und Business-Kunden – jeder sieht nur, was zu ihm passt, mit den passenden Vorteilen.
 
@@ -96,6 +96,7 @@ export function PlanTabs({ initial = "privat" }: { initial?: "privat" | "busines
                   {euro(p.price)}
                   {promo && <span className="ml-2 align-middle text-lg font-normal text-white/45 line-through">{vbEuro(p.price)}</span>}
                 </p>
+                {p.firma && <p className="mt-1 text-xs text-white/50">zzgl. 19 % MwSt. ({vbEuro(vbPayable(p, vbPrice(p.price), "2027-01-01"))} inkl. MwSt.)</p>}
                 {promo && <p className="mt-1 text-xs font-bold" style={{ color: "var(--a)" }}>{promo.label} −{promo.percent} % · nur bis {promo.untilLabel}</p>}
                 <ul className="mt-5 flex-1 space-y-2 text-[14px] text-white/75">
                   {c.points.map((pt) => (
@@ -129,7 +130,7 @@ export function PlanTabs({ initial = "privat" }: { initial?: "privat" | "busines
             Größeres Event, mehrere Standorte oder eigene KI-Welt mit eurer Marke? Sprecht uns an – wir machen euch ein Angebot. Als Add-on zu unserer Fotobox ab {euro(getPlan("addon-firma").price)}.
           </p>
         )}
-        <p className="mt-2 text-center text-xs text-white/40">{vbTaxNote()}</p>
+        <p className="mt-2 text-center text-xs text-white/40">{vbTaxHint(tab !== "privat")}</p>
       </div>
     </div>
   );

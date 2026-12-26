@@ -2,15 +2,33 @@
 // Paket = Umfang (KI-Kontingent, Laufzeit, Business-Funktionen), Anlass = Design und Missionen.
 // Der Kunde kann Design und Missionen danach im Kundenbereich anpassen.
 
+import { VAT_FROM, VAT_RATE, toGross } from "@/lib/tax";
+
 export type VbPlanId = "party" | "hochzeit" | "business" | "messe" | "addon-privat" | "addon-privat-ki" | "addon-firma";
 export type VbOccasionId = "hochzeit" | "geburtstag" | "kindergeburtstag" | "babyparty" | "party" | "firma" | "weihnachtsfeier" | "messe" | "sonstiges";
 
 /**
- * Umsatzsteuer: „kleinunternehmer“ (§ 19 UStG, keine MwSt.) oder „regel“ (Preise inkl. 19 % MwSt.).
- * Beim Wechsel zur Regelbesteuerung nur diesen Wert ändern – die Preise bleiben Endpreise.
+ * Umsatzsteuer: Es zählt der Eventtag. Bis 31.12.2026 Kleinunternehmer (§ 19 UStG), ab 2027 19 % MwSt.:
+ * Privat-Pakete bleiben Endpreise, Business/Messe sind netto – die MwSt. kommt beim Bezahlen dazu.
  */
-export const VB_TAX = "kleinunternehmer" as "kleinunternehmer" | "regel";
-export const vbTaxNote = () => (VB_TAX === "regel" ? "Alle Preise inkl. 19 % MwSt." : "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.");
+const vbVat = (eventDate: string | null | undefined) => (eventDate || new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" })) >= VAT_FROM;
+
+/** Zu zahlender Betrag für ein Paket (price = ggf. schon mit Aktionsrabatt). */
+export const vbPayable = (plan: { firma: boolean }, price: number, eventDate: string | null | undefined): number =>
+  toGross(plan.firma && vbVat(eventDate) ? "zzgl" : "enthalten", price);
+
+/** Steuerhinweis, wenn das Eventdatum feststeht (Übersicht, Bestätigung). */
+export const vbTaxNote = (plan: { firma: boolean }, eventDate: string | null | undefined): string =>
+  !vbVat(eventDate) ? "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet." : `inkl. ${VAT_RATE} % MwSt.`;
+
+/** Steuerhinweis unter den Paketen, bevor das Eventdatum bekannt ist. */
+export const vbTaxHint = (firma: boolean): string => {
+  const text = firma ? `Preise für Unternehmen zzgl. ${VAT_RATE} % MwSt.` : `Alle Preise inkl. ${VAT_RATE} % MwSt.`;
+  return vbVat(null) ? text : `${text} Für Events bis 31.12.2026 wird gemäß § 19 UStG keine Umsatzsteuer berechnet.`;
+};
+
+/** Steuerart für die Lexware-Rechnung (Rechnungen aus 2026 sind noch ohne MwSt.). */
+export const vbInvoiceTax = (): "kleinunternehmer" | "regel" => (vbVat(null) ? "regel" : "kleinunternehmer");
 
 /** Spiele, die bei der Buchung gewählt und später im Kundenbereich geändert werden können. */
 export interface VbGames {

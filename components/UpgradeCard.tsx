@@ -1,5 +1,6 @@
 "use client";
 
+import { NetHint } from "@/components/NetPrice";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { upgradePackage } from "@/app/actions/upgrade";
@@ -76,7 +77,7 @@ export function UpgradeCard({ offer, sie }: { offer: UpgradeCardOffer; sie: bool
       ) : (
         <div className="mt-4 rounded-xl border border-white/15 bg-white/5 p-3">
           <p className="text-sm">
-            {offer.fromName} → <strong>{offer.toName}</strong> für <strong>+{euro(offer.diff)}</strong>. Verbindlich buchen?
+            {offer.fromName} → <strong>{offer.toName}</strong> für <strong>+{euro(offer.diff)}</strong><NetHint price={offer.diff} />. Verbindlich buchen?
           </p>
           <div className="mt-3 flex gap-2">
             <button

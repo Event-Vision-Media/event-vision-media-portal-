@@ -1,3 +1,4 @@
+import { taxMode, taxNote, toGross, vatRows } from "@/lib/tax";
 import type { Metadata } from "next";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -31,7 +32,9 @@ export default async function OfferPdfPage(props: { params: Promise<{ token: str
   const changed = await customerAskedChange(b.id);
   const url = offerUrl(token);
   const qr = await QRCode.toDataURL(url, { margin: 0, width: 220, color: { dark: "#2b2b2b", light: "#ffffff" } });
-  const total = offer.total != null ? Number(offer.total) : null;
+  const tax = taxMode({ ...b, inquiry_items: items });
+  const sum = offer.total != null ? Number(offer.total) : null;
+  const total = sum != null ? toGross(tax, sum) : null;
   const from = !!items.isFromPrice;
   const offerNo = items.offer?.number || `${b.booking_code}-${offer.version}`;
   const name = b.customer_name || b.couple_names || "";
@@ -172,16 +175,23 @@ export default async function OfferPdfPage(props: { params: Promise<{ token: str
               ))}
             </tbody>
             <tfoot>
+              {vatRows(tax, sum).map((v) => (
+                <tr key={v.name} className="text-anthracite-600">
+                  <td />
+                  <td className="pt-2 text-right print:pt-1">{v.name}</td>
+                  <td className="whitespace-nowrap pt-2 text-right print:pt-1">{from ? "ab " : ""}{formatEuro(v.amount)}</td>
+                </tr>
+              ))}
               <tr>
                 <td />
                 <td className="pt-3 text-right font-semibold">Gesamtbetrag</td>
-                <td className="whitespace-nowrap pt-3 text-right font-serif text-lg font-semibold">
+                <td className="whitespace-nowrap pl-4 pt-3 text-right font-serif text-lg font-semibold">
                   {total != null ? `${from ? "ab " : ""}${formatEuro(total)}` : "–"}
                 </td>
               </tr>
             </tfoot>
           </table>
-          <p className="mt-1 text-right text-[11px] text-anthracite-500">Alle Preise sind Endpreise. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+          <p className="mt-1 text-right text-[11px] text-anthracite-500">{taxNote(tax)}</p>
 
           <section className="mt-8 space-y-3 break-inside-avoid print:mt-3 print:space-y-1.5">
             <div>
